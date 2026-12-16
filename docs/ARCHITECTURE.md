@@ -56,6 +56,15 @@ Every error response is `{"error": {"code", "message", "fields"}}`. Services rai
 - Exact pickup instructions are shown to every eligible user, which is the default for that open decision in the spec.
 - `PUT /location` updates the location of a student or an NGO. The spec asks for this but names no endpoint.
 
+## Inventory and distribution
+
+- `app/services/allocation.py` holds the only functions that move portions for a claim: `reserve`, `restore` and `collect`. Each is one conditional UPDATE, so simultaneous requests cannot oversell. They run inside the caller's transaction, so a claim and its portions are saved together.
+- `app/services/transfer.py` moves unclaimed student portions to the NGO side, when the donor asks or when `pickup_deadline - RELEASE_LEAD_MINUTES` is reached. The total never changes. Reserved and collected portions never move.
+- Student portions that come back after the timed release are released on the next run.
+- A donation whose deadline is closer than `RELEASE_LEAD_MINUTES` when it is approved goes to NGOs almost at once. This follows the rule in the spec.
+- Lock the listing before its allocations, and use `with_for_update(key_share=True)`. A plain `FOR UPDATE` would block the foreign key check of a new claim and could deadlock.
+- The time-based jobs run every `SWEEP_SECONDS`.
+
 ## AI pipeline
 
 - `app/services/ai_integration.py` is the only file that knows the AI contract. `AI_MOCK_MODE` switches between the mock and the real service, and `AI_MOCK_RESULT` sets the mock's answer.

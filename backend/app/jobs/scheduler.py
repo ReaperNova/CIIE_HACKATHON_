@@ -7,6 +7,7 @@ from fastapi import FastAPI
 
 from app.core.config import get_settings
 from app.jobs.ai_status import poll_ai_status
+from app.jobs.allocation_release import release_allocations
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +24,11 @@ async def _repeat(job: Callable[[], None], every_seconds: float) -> None:
 @asynccontextmanager
 async def run_jobs(_: FastAPI) -> AsyncIterator[None]:
     """Run the periodic jobs for as long as the API is up."""
-    task = asyncio.create_task(_repeat(poll_ai_status, get_settings().ai_poll_seconds))
+    settings = get_settings()
+    tasks = [
+        asyncio.create_task(_repeat(poll_ai_status, settings.ai_poll_seconds)),
+        asyncio.create_task(_repeat(release_allocations, settings.sweep_seconds)),
+    ]
     yield
-    task.cancel()
+    for task in tasks:
+        task.cancel()

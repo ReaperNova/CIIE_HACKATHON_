@@ -164,7 +164,7 @@ def _apply_result(db: Session, listing_id: uuid.UUID, result: AIResult) -> None:
     listing = db.scalars(
         select(Listing)
         .where(Listing.id == listing_id)
-        .with_for_update()
+        .with_for_update(key_share=True)
         .execution_options(populate_existing=True)
     ).one()
     if listing.status is ListingStatus.PENDING_AI:

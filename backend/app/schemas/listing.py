@@ -51,6 +51,10 @@ class AllocationOut(BaseModel):
     status: AllocationStatus
 
 
+class DonorAllocationOut(AllocationOut):
+    listing_id: uuid.UUID
+
+
 class DonorListingOut(BaseModel):
     """A listing as its own donor sees it."""
 

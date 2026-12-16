@@ -21,9 +21,7 @@ def find_nearby(db: Session, user: User) -> NearbyListings:
         .where(DistributionAllocation.available_quantity > 0)
         .order_by("distance_km", Listing.pickup_deadline)
     )
-    return NearbyListings(
-        radius_km=receiver.radius_km, listings=[_to_schema(*row) for row in rows]
-    )
+    return NearbyListings(radius_km=receiver.radius_km, listings=[_to_schema(*row) for row in rows])
 
 
 def get_visible_listing(db: Session, user: User, listing_id: uuid.UUID) -> ReceiverListingOut:

@@ -25,14 +25,14 @@ os.environ["CORS_ORIGINS"] = "http://localhost:5173"
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from app.core.database import engine, get_db  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import User  # noqa: E402
-from app.models.enums import UserRole  # noqa: E402
+from app.models import Base, User  # noqa: E402
 from app.services.storage import get_storage  # noqa: E402
-from tests.factories import FakeStorage, bearer, make_user  # noqa: E402
+from tests.factories import FakeStorage, bearer, make_donor  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -60,6 +60,16 @@ def db(migrated: None) -> Iterator[Session]:
 
 
 @pytest.fixture
+def committed_db(migrated: None) -> Iterator[Session]:
+    """A session with real commits, for tests that need several connections at once."""
+    with Session(engine, expire_on_commit=False) as session:
+        yield session
+    tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
+    with engine.begin() as connection:
+        connection.execute(text(f"TRUNCATE {tables} CASCADE"))
+
+
+@pytest.fixture
 def storage() -> FakeStorage:
     return FakeStorage()
 
@@ -74,7 +84,7 @@ def client(db: Session, storage: FakeStorage) -> Iterator[TestClient]:
 
 @pytest.fixture
 def donor(db: Session) -> User:
-    return make_user(db, UserRole.DONOR)
+    return make_donor(db)
 
 
 @pytest.fixture

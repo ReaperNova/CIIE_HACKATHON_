@@ -67,7 +67,7 @@ def get_donor_listing(
 ) -> Listing:
     query = select(Listing).where(Listing.id == listing_id, Listing.donor_id == donor.id)
     if lock:
-        query = query.with_for_update().execution_options(populate_existing=True)
+        query = query.with_for_update(key_share=True).execution_options(populate_existing=True)
     listing = db.scalar(query)
     if listing is None:
         # The same answer for another donor's listing, so ids reveal nothing.

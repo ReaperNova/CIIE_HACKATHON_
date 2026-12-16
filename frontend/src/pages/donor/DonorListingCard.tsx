@@ -3,9 +3,10 @@ import { useState, type FormEvent } from 'react'
 import { FormError } from '@/components/FormError'
 import { TextAreaField } from '@/components/TextAreaField'
 import { Button } from '@/components/ui/button'
-import { useCancelListing, useUpdatePickup } from '@/hooks/useListings'
+import { useCancelListing, useReleasePortions, useUpdatePickup } from '@/hooks/useListings'
 import { toApiError } from '@/services/api'
 import type { DonorListing } from '@/services/listings'
+import { formatPortions } from '@/utils/portions'
 import { formatTime } from '@/utils/time'
 
 function statusOf(listing: DonorListing): { label: string; style: string } {
@@ -56,14 +57,18 @@ function Inventory({ listing }: { listing: DonorListing }) {
   )
 }
 
-type Mode = 'view' | 'edit' | 'cancel'
+type Mode = 'view' | 'edit' | 'release' | 'cancel'
 
 export function DonorListingCard({ listing }: { listing: DonorListing }) {
   const [mode, setMode] = useState<Mode>('view')
   const cancel = useCancelListing()
   const update = useUpdatePickup()
+  const release = useReleasePortions()
   const status = statusOf(listing)
-  const error = cancel.error ?? update.error
+  const error = cancel.error ?? update.error ?? release.error
+  const studentsLeft =
+    listing.allocations.find(({ allocation_type }) => allocation_type === 'STUDENT')
+      ?.available_quantity ?? 0
   const close = () => setMode('view')
 
   function handleEdit(event: FormEvent<HTMLFormElement>) {
@@ -121,6 +126,26 @@ export function DonorListingCard({ listing }: { listing: DonorListing }) {
             </div>
           </form>
         )}
+        {mode === 'release' && (
+          <div className="space-y-3">
+            <p className="text-sm">
+              Move {formatPortions(studentsLeft)} from students to NGOs? Food that students have
+              reserved stays with them. You cannot move portions back.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="lg"
+                disabled={release.isPending}
+                onClick={() => release.mutate(listing.id, { onSettled: close })}
+              >
+                Release to NGOs
+              </Button>
+              <Button size="lg" variant="ghost" onClick={close}>
+                Back
+              </Button>
+            </div>
+          </div>
+        )}
         {mode === 'cancel' && (
           <div className="space-y-3">
             <p className="text-sm">
@@ -146,6 +171,11 @@ export function DonorListingCard({ listing }: { listing: DonorListing }) {
             <Button size="lg" variant="secondary" onClick={() => setMode('edit')}>
               Edit pickup point
             </Button>
+            {listing.status === 'ACTIVE' && studentsLeft > 0 && (
+              <Button size="lg" variant="secondary" onClick={() => setMode('release')}>
+                Release to NGOs
+              </Button>
+            )}
             {listing.status === 'ACTIVE' && (
               <Button size="lg" variant="ghost" onClick={() => setMode('cancel')}>
                 Cancel

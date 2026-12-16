@@ -17,6 +17,7 @@ from app.schemas.listing import (
 )
 from app.services import discovery as discovery_service
 from app.services import listing as listing_service
+from app.services import transfer as transfer_service
 from app.services.storage import ImageStorage, get_storage
 
 router = APIRouter(prefix="/listings", tags=["listings"])
@@ -72,3 +73,8 @@ def update_listing(listing_id: uuid.UUID, data: ListingUpdate, donor: Donor, db:
 @router.delete("/{listing_id}", response_model=DonorListingOut)
 def cancel_listing(listing_id: uuid.UUID, donor: Donor, db: DB) -> Listing:
     return listing_service.cancel_listing(db, donor, listing_id)
+
+
+@router.post("/{listing_id}/release-student-allocation", response_model=DonorListingOut)
+def release_student_allocation(listing_id: uuid.UUID, donor: Donor, db: DB) -> Listing:
+    return transfer_service.release_by_donor(db, donor, listing_id)

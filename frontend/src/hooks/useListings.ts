@@ -37,6 +37,7 @@ function useListingMutation<Input>(mutationFn: (input: Input) => Promise<unknown
 
 export const useCreateListing = () => useListingMutation(listings.createListing)
 export const useCancelListing = () => useListingMutation(listings.cancelListing)
+export const useReleasePortions = () => useListingMutation(listings.releaseStudentPortions)
 export const useUpdatePickup = () =>
   useListingMutation(({ id, instructions }: { id: string; instructions: string }) =>
     listings.updatePickupInstructions(id, instructions),

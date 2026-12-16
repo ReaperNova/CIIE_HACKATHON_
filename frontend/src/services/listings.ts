@@ -43,6 +43,11 @@ export const createListing = (form: FormData) =>
 export const cancelListing = (id: string) =>
   api.delete<DonorListing>(`/listings/${id}`).then((response) => response.data)
 
+export const releaseStudentPortions = (id: string) =>
+  api
+    .post<DonorListing>(`/listings/${id}/release-student-allocation`)
+    .then((response) => response.data)
+
 export const updatePickupInstructions = (id: string, pickup_instructions: string) =>
   api
     .patch<DonorListing>(`/listings/${id}`, { pickup_instructions })

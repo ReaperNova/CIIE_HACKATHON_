@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     ngo_radius_km: float = Field(default=10, gt=0)
     student_max_per_listing: int = Field(default=2, gt=0)
     release_lead_minutes: int = Field(default=60, ge=0)
+    sweep_seconds: int = Field(default=60, gt=0)
     notification_poll_seconds: int = Field(default=30, gt=0)
 
     cors_origins: str = "http://localhost:5173"
