@@ -5,7 +5,8 @@ if (!import.meta.env.VITE_API_URL) {
   throw new Error('VITE_API_URL is not set. Copy .env.example to .env.')
 }
 
-const options = { baseURL: import.meta.env.VITE_API_URL, timeout: 15_000 }
+// The free server sleeps when nobody uses it and needs about a minute to wake up.
+const options = { baseURL: import.meta.env.VITE_API_URL, timeout: 90_000 }
 
 export const api = axios.create(options)
 // Has no interceptors, so a failed refresh cannot trigger another refresh.
@@ -25,6 +26,11 @@ api.interceptors.request.use((config) => {
   if (tokens) config.headers.Authorization = `Bearer ${tokens.access_token}`
   return config
 })
+
+/** Called when the site opens, so the server is awake by the time someone logs in. */
+export function wakeServer() {
+  refreshClient.get('/health').catch(() => {})
+}
 
 let refreshing: Promise<void> | null = null
 

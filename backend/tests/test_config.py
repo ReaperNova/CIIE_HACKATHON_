@@ -32,5 +32,5 @@ def test_short_jwt_secret_is_rejected() -> None:
 
 
 def test_cors_origins_are_split_on_commas() -> None:
-    settings = load(cors_origins="https://a.example, https://b.example")
+    settings = load(cors_origins="https://a.example, https://b.example/")
     assert settings.cors_origin_list == ["https://a.example", "https://b.example"]

@@ -90,6 +90,8 @@ Every error response is `{"error": {"code", "message", "fields"}}`. Services rai
 
 Local development uses Homebrew PostgreSQL 16 instead of Docker, approved on 2026-12-16. Production uses Supabase with the same migrations.
 
+Row level security is on for every table, with no policies. Supabase serves the `public` schema over its own web API, and this closes it. The backend is the owner of the tables and is not affected. Every new table needs `ENABLE ROW LEVEL SECURITY` in its migration, and a test checks this.
+
 ## Reservation and collection
 
 - `app/services/claim.py` locks the listing before every change, so everything that happens to one listing happens in order. Keep this order: listing first, then allocations and claims.

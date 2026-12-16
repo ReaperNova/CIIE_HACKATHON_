@@ -1,0 +1,39 @@
+# Render Blueprint for the backend. The steps are in docs/DEPLOYMENT.md.
+services:
+  - type: web
+    runtime: python
+    name: secondserve-api
+    plan: free
+    region: singapore
+    rootDir: backend
+    # The free plan has no pre-deploy step, so the build updates the database. If that fails,
+    # the version that is already live keeps running.
+    buildCommand: pip install -r requirements.txt && alembic upgrade head && python seed.py
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.11
+      - key: JWT_SECRET
+        generateValue: true
+      # Supabase session pooler address
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: SUPABASE_IMAGE_BUCKET
+        value: listing-images
+      # The address of the website
+      - key: CORS_ORIGINS
+        sync: false
+      # Until the AI service is connected, an admin approves every donation.
+      - key: AI_MOCK_MODE
+        value: "true"
+      - key: AI_MOCK_RESULT
+        value: NEEDS_REVIEW

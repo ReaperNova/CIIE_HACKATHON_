@@ -2,7 +2,7 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
 
 from app.core.database import engine
 from app.models import Base
@@ -43,3 +43,10 @@ def test_timestamps_are_timezone_aware(migrated: None) -> None:
         for column in inspector.get_columns(table):
             if str(column["type"]).startswith("TIMESTAMP"):
                 assert column["type"].timezone, f"{table}.{column['name']}"
+
+
+def test_every_table_is_closed_to_the_supabase_web_api(migrated: None) -> None:
+    query = "SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace"
+    with engine.connect() as connection:
+        tables = connection.scalars(text(f"{query} AND relkind = 'r' AND NOT relrowsecurity"))
+        assert tables.all() == []

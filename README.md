@@ -4,6 +4,7 @@ Give surplus food a second chance. SecondServe connects donors with surplus food
 
 - Product spec: [docs/MASTER_PROMPT.md](docs/MASTER_PROMPT.md)
 - Technical notes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- Going live: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
 
 ## Run locally
 

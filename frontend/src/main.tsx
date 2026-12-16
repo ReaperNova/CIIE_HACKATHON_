@@ -4,7 +4,10 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
 import { App } from '@/App'
 import { AuthProvider } from '@/context/AuthProvider'
+import { wakeServer } from '@/services/api'
 import '@/index.css'
+
+wakeServer()
 
 const queryClient = new QueryClient()
 
