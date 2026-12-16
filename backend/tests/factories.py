@@ -3,8 +3,28 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
+from app.core.security import TokenType, create_token
 from app.models import DistributionAllocation, Listing, User
 from app.models.enums import AllocationType, UserRole
+
+
+class FakeStorage:
+    """Keeps photos in memory instead of Supabase."""
+
+    def __init__(self) -> None:
+        self.photos: dict[str, bytes] = {}
+
+    def upload(self, content: bytes, content_type: str) -> str:
+        url = f"https://storage.test/{uuid.uuid4()}"
+        self.photos[url] = content
+        return url
+
+    def delete(self, url: str) -> None:
+        self.photos.pop(url, None)
+
+
+def bearer(user: User) -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_token(user.id, user.role, TokenType.ACCESS)}"}
 
 
 def make_user(db: Session, role: UserRole = UserRole.DONOR, **overrides) -> User:

@@ -10,10 +10,23 @@ class AppError(Exception):
     status_code = status.HTTP_400_BAD_REQUEST
     code = "bad_request"
 
-    def __init__(self, message: str, code: str | None = None) -> None:
+    def __init__(
+        self, message: str, code: str | None = None, fields: dict[str, str] | None = None
+    ) -> None:
         super().__init__(message)
         self.message = message
         self.code = code or self.code
+        self.fields = fields or {}
+
+
+class InvalidInputError(AppError):
+    """Input that breaks a business rule. `fields` names the form fields to fix."""
+
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+    code = "validation_error"
+
+    def __init__(self, **fields: str) -> None:
+        super().__init__("Please check the highlighted details.", fields=fields)
 
 
 class UnauthorizedError(AppError):
@@ -36,13 +49,18 @@ class ConflictError(AppError):
     code = "conflict"
 
 
+class ServiceUnavailableError(AppError):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    code = "service_unavailable"
+
+
 def _body(code: str, message: str, fields: dict[str, str] | None = None) -> dict:
     return {"error": {"code": code, "message": message, "fields": fields or {}}}
 
 
 def _handle_app_error(_: Request, error: AppError) -> JSONResponse:
     headers = {"WWW-Authenticate": "Bearer"} if error.status_code == 401 else None
-    return JSONResponse(_body(error.code, error.message), error.status_code, headers)
+    return JSONResponse(_body(error.code, error.message, error.fields), error.status_code, headers)
 
 
 def _handle_http_exception(_: Request, error: HTTPException) -> JSONResponse:

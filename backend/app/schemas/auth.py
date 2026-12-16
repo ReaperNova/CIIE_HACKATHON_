@@ -3,18 +3,15 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
 from app.models.enums import UserRole
+from app.schemas.types import Address, Latitude, Longitude, text
 from app.schemas.user import UserOut
 
 Email = Annotated[EmailStr, AfterValidator(str.lower)]
 Password = Annotated[str, StringConstraints(min_length=8, max_length=128)]
 
 
-def _text(max_length: int) -> StringConstraints:
-    return StringConstraints(strip_whitespace=True, min_length=1, max_length=max_length)
-
-
-Name = Annotated[str, _text(120)]
-Organisation = Annotated[str, _text(200)]
+Name = Annotated[str, text(120)]
+Organisation = Annotated[str, text(200)]
 
 
 class _Request(BaseModel):
@@ -22,9 +19,9 @@ class _Request(BaseModel):
 
 
 class _Location(_Request):
-    latitude: float = Field(ge=-90, le=90)
-    longitude: float = Field(ge=-180, le=180)
-    address: Annotated[str, _text(500)]
+    latitude: Latitude
+    longitude: Longitude
+    address: Address
 
 
 class _Registration(_Request):
@@ -48,7 +45,7 @@ class StudentRegistration(_Registration, _Location):
 class NGORegistration(_Registration, _Location):
     role: Literal[UserRole.NGO]
     organisation_name: Organisation
-    registration_number: Annotated[str, _text(100)]
+    registration_number: Annotated[str, text(100)]
     authorised_representative: Name
 
 

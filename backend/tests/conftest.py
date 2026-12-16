@@ -29,6 +29,10 @@ from sqlalchemy.orm import Session  # noqa: E402
 
 from app.core.database import engine, get_db  # noqa: E402
 from app.main import app  # noqa: E402
+from app.models import User  # noqa: E402
+from app.models.enums import UserRole  # noqa: E402
+from app.services.storage import get_storage  # noqa: E402
+from tests.factories import FakeStorage, bearer, make_user  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -56,7 +60,24 @@ def db(migrated: None) -> Iterator[Session]:
 
 
 @pytest.fixture
-def client(db: Session) -> Iterator[TestClient]:
+def storage() -> FakeStorage:
+    return FakeStorage()
+
+
+@pytest.fixture
+def client(db: Session, storage: FakeStorage) -> Iterator[TestClient]:
     app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[get_storage] = lambda: storage
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def donor(db: Session) -> User:
+    return make_user(db, UserRole.DONOR)
+
+
+@pytest.fixture
+def donor_client(client: TestClient, donor: User) -> TestClient:
+    client.headers.update(bearer(donor))
+    return client

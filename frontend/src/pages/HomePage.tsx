@@ -6,14 +6,11 @@ const VERIFICATION = {
   REJECTED: 'Your organisation was not verified, so bulk collection is unavailable.',
 }
 
-/** Placeholder shown after login. Each role gets its own dashboard in Phases 3 and 4. */
+/** Placeholder until the student, NGO and admin dashboards are built. */
 export function HomePage() {
   const { user } = useAuth()
   if (!user) return null
-  const place =
-    user.donor_profile?.organisation_name ??
-    user.ngo_profile?.organisation_name ??
-    user.student_profile?.college_name
+  const place = user.ngo_profile?.organisation_name ?? user.student_profile?.college_name
 
   return (
     <div className="space-y-4">

@@ -39,6 +39,22 @@ The spec names these status columns but does not list all their values:
 
 Every error response is `{"error": {"code", "message", "fields"}}`. Services raise the classes in `app/core/errors.py`. `fields` maps a form field to its problem.
 
+## Donations
+
+- A donation starts as `PENDING_AI` with both allocations `CLOSED`. Approval sets the listing and its allocations to `ACTIVE` in one transaction, so nothing can be claimed before approval.
+- Both allocation rows always exist, even at 0 portions, because unclaimed student portions can move to the NGO side later.
+- Donors can edit only the pickup instructions. The AI check covers the other details, so changing them after approval would bypass it.
+- Only an `ACTIVE` donation can be cancelled, because the state machine in the spec has no path from `PENDING_AI` to `CANCELLED`.
+- Photos are checked by reading the file, not by trusting its name or declared type.
+- The frontend reads and shows all times in India time, whatever the device is set to.
+
+## AI pipeline
+
+- `app/services/ai_integration.py` is the only file that knows the AI contract. `AI_MOCK_MODE` switches between the mock and the real service, and `AI_MOCK_RESULT` sets the mock's answer.
+- The `/ai/submissions` calls in the spec are methods of this adapter, not public API routes. Donors see the status on the listing.
+- A background job runs every `AI_POLL_SECONDS`. It submits new listings and checks outstanding ones. After an outage the listing stays `PENDING_AI` and the next run tries again.
+- A Postgres advisory lock keeps two backend instances from running the job together.
+
 ## Known question for Phase 6
 
 Notifications are unique per (user, listing, type), as the spec requires. A donor would therefore get only one `RESERVATION_CANCELLED` notification per listing, even if several students cancel.

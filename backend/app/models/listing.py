@@ -50,4 +50,6 @@ class Listing(UUIDPrimaryKey, CreatedAt, UpdatedAt, Base):
     ai_submission_id: Mapped[str | None] = mapped_column(String(200))
     ai_rejection_reason: Mapped[str | None] = mapped_column(Text)
 
-    allocations: Mapped[list[DistributionAllocation]] = relationship(back_populates="listing")
+    allocations: Mapped[list[DistributionAllocation]] = relationship(
+        back_populates="listing", order_by=DistributionAllocation.allocation_type.desc()
+    )

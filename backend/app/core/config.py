@@ -3,6 +3,8 @@ from functools import lru_cache
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.models.enums import AIApprovalStatus
+
 
 class Settings(BaseSettings):
     """All runtime configuration. Every field maps to an environment variable."""
@@ -25,6 +27,12 @@ class Settings(BaseSettings):
     ai_mock_mode: bool = True
     ai_pipeline_url: str = ""
     ai_pipeline_api_key: SecretStr = SecretStr("")
+    # What the mock client answers for every listing.
+    ai_mock_result: AIApprovalStatus = AIApprovalStatus.APPROVED
+    ai_timeout_seconds: float = Field(default=10, gt=0)
+    ai_max_attempts: int = Field(default=3, gt=0)
+    ai_retry_backoff_seconds: float = Field(default=1, ge=0)
+    ai_poll_seconds: int = Field(default=10, gt=0)
 
     student_radius_km: float = Field(default=3, gt=0)
     ngo_radius_km: float = Field(default=10, gt=0)
