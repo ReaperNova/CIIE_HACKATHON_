@@ -7,7 +7,7 @@ The service behind `AI_PIPELINE_URL`. It looks at each new donation's photo and 
 ## How it decides
 
 1. **Words.** Simple rules look for warnings in the donor's text, such as "smells bad", "expired" or "बासी".
-2. **Photo.** A vision model (Grok or Claude) reports what the photo shows, including any text in it. It reports observations only. The code in `pipeline/decision.py` makes the decision.
+2. **Photo.** A vision model reports what the photo shows, including any text in it. It reports observations only. The code in `pipeline/decision.py` makes the decision. The donor cannot undo a rejection, so a second check has to agree with it. If it does not, an admin decides.
 
 | Answer | When |
 |---|---|
@@ -39,10 +39,17 @@ AI_PIPELINE_API_KEY=<the same key>
 
 To check photos, also set these in `ai_pipeline/.env`:
 
-- One key: `XAI_API_KEY` for Grok (from https://console.x.ai) or `ANTHROPIC_API_KEY` for Claude (from https://platform.claude.com). A Groq key (`gsk_...`) is from a different company and does not work.
+- One key:
+
+  | Variable | Company | Default model |
+  |---|---|---|
+  | `GROQ_API_KEY` | [Groq](https://console.groq.com), keys start with `gsk_` | `qwen/qwen3.8-27b` |
+  | `XAI_API_KEY` | [xAI](https://console.x.ai), which makes Grok | `grok-4.7` |
+  | `ANTHROPIC_API_KEY` | [Anthropic](https://platform.claude.com) | `claude-opus-5-5` |
+
 - `IMAGE_HOSTS`: the host name in `SUPABASE_URL`.
 
-`VISION_MODEL` switches to another model of the same company. The photo check uses paid API credits.
+`VISION_MODEL` switches to another model of the same company. Only the Groq model has been tried on real photos. Groq lists it as a preview model, so it can change or disappear. Its free limit allows two or three photo checks a minute. Further listings wait and are tried again, and after five attempts they go to an admin.
 
 ## Checks
 
@@ -57,7 +64,7 @@ The tests use stand-ins for the photo host and the vision models, so they need n
 1. Create a Blueprint from this repository and choose `ai_pipeline/render.yaml` as its path.
 2. Fill in the values it asks for:
    - `DATABASE_URL`: the Supabase database works. Use its **session pooler** address. The service keeps its table in a separate `ai_pipeline` schema.
-   - `XAI_API_KEY`
+   - `GROQ_API_KEY`
    - `IMAGE_HOSTS`
 3. On the backend, set `AI_MOCK_MODE=false`, `AI_PIPELINE_URL` to the new address, and `AI_PIPELINE_API_KEY` to the value that Render generated.
 

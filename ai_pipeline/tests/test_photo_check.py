@@ -21,8 +21,10 @@ from pipeline.photo_check import (
 from pipeline.providers import (
     CLAUDE_MODEL,
     GROK_MODEL,
+    GROQ_MODEL,
     ClaudePhotoChecker,
     GrokPhotoChecker,
+    GroqPhotoChecker,
     create_checker,
 )
 from tests.conftest import report, submission
@@ -63,10 +65,15 @@ def grok_answer(text: str, finished: bool = True) -> httpx2.Response:
     )
 
 
-ANSWERS = {"claude": claude_answer, "grok": grok_answer}
+def groq_answer(text: str, finished: bool = True) -> httpx2.Response:
+    choice = {"finish_reason": "stop" if finished else "length", "message": {"content": text}}
+    return httpx2.Response(200, json={"choices": [choice]})
 
 
-@pytest.fixture(params=["claude", "grok"])
+ANSWERS = {"claude": claude_answer, "grok": grok_answer, "groq": groq_answer}
+
+
+@pytest.fixture(params=list(ANSWERS))
 def provider(request: pytest.FixtureRequest) -> str:
     return request.param
 
@@ -81,6 +88,8 @@ def make_checker(
     transport = httpx2.MockTransport(model)
     if provider == "grok":
         return GrokPhotoChecker(settings, transport, images)
+    if provider == "groq":
+        return GroqPhotoChecker(settings, transport, images)
     client = anthropic.Anthropic(
         api_key="test",
         max_retries=0,
@@ -106,6 +115,12 @@ def test_the_model_gets_the_photo_and_the_details_but_not_the_location(
         assert body["output_config"]["format"]["type"] == "json_schema"
         image, details = body["messages"][0]["content"]
         encoded = image["source"]["data"]
+    elif provider == "groq":
+        assert str(requests[0].url) == "https://api.groq.com/openai/v1/chat/completions"
+        assert body["model"] == GROQ_MODEL
+        assert body["response_format"]["json_schema"]["strict"] is True
+        image, details = body["messages"][1]["content"]
+        encoded = image["image_url"]["url"].removeprefix("data:image/jpeg;base64,")
     else:
         assert str(requests[0].url) == "https://api.x.ai/v1/responses"
         assert body["model"] == GROK_MODEL
@@ -148,11 +163,12 @@ def test_the_key_picks_the_provider(settings: Settings) -> None:
         return create_checker(Settings(_env_file=None, **values))
 
     assert chosen() is None
+    assert isinstance(chosen(groq_api_key="gsk_1"), GroqPhotoChecker)
     assert isinstance(chosen(xai_api_key="xai-1"), GrokPhotoChecker)
     assert isinstance(chosen(anthropic_api_key="sk-1"), ClaudePhotoChecker)
-    with pytest.raises(ValueError, match="not both"):
+    with pytest.raises(ValueError, match="only one"):
         chosen(xai_api_key="xai-1", anthropic_api_key="sk-1")
-    with pytest.raises(ValueError, match="Groq"):
+    with pytest.raises(ValueError, match="GROQ_API_KEY"):
         chosen(xai_api_key="gsk_1")
 
 

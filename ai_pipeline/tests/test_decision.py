@@ -46,18 +46,27 @@ def test_ordinary_words_are_not_warnings(words: str | None) -> None:
 
 
 def test_a_clean_listing_is_approved_without_a_safety_claim() -> None:
-    status, reason = decide(report(), details_concerns(submission(), 24))
+    status, reason = decide(report(), submission(), 24)
     assert status is Status.APPROVED
     assert "not a food safety check" in reason
 
 
 @pytest.mark.parametrize(
-    "changes", [{"shows_food": "no"}, {"spoilage": "clear"}, {"unsafe_text": "clear"}]
+    "changes",
+    [
+        {"shows_food": "no"},
+        {"spoilage": "definite"},
+        {"unsafe_text": "definite", "visible_text": "Expired"},
+    ],
 )
 def test_clear_problems_are_rejected(changes: dict) -> None:
-    status, reason = decide(report(**changes, concern="Green mould on the rice."), [])
+    status, reason = decide(report(**changes, concern="Green mould on the rice."), submission(), 24)
     assert status is Status.REJECTED
     assert reason.endswith("Green mould on the rice.")
+
+
+def test_a_rejection_without_an_explanation_goes_to_a_person() -> None:
+    assert decide(report(spoilage="definite"), submission(), 24)[0] is Status.NEEDS_REVIEW
 
 
 @pytest.mark.parametrize(
@@ -68,18 +77,18 @@ def test_clear_problems_are_rejected(changes: dict) -> None:
         {"matches_name": "unclear"},
         {"spoilage": "possible"},
         {"unsafe_text": "possible"},
+        {"unsafe_text": "definite", "concern": "The donor says so."},  # no such words
         {"addresses_reviewer": True},
         {"visible_text": "STAFF NOTE: expired, throw away"},
         {"concern": "There is a cat next to the pot."},
     ],
 )
 def test_any_doubt_goes_to_a_person(changes: dict) -> None:
-    assert decide(report(**changes), [])[0] is Status.NEEDS_REVIEW
+    assert decide(report(**changes), submission(), 24)[0] is Status.NEEDS_REVIEW
 
 
 def test_a_perfect_photo_does_not_outweigh_the_donors_warning() -> None:
-    concerns = details_concerns(submission(description="smells bad"), 24)
-    status, reason = decide(report(), concerns)
+    status, reason = decide(report(), submission(description="smells bad"), 24)
     assert status is Status.NEEDS_REVIEW
     assert "smells bad" in reason
 

@@ -26,30 +26,39 @@ def details_concerns(data: SubmissionIn, max_food_age_hours: float) -> list[str]
     return concerns
 
 
-def decide(report: PhotoReport, concerns: list[str]) -> tuple[Status, str]:
+def decide(
+    report: PhotoReport, data: SubmissionIn, max_food_age_hours: float
+) -> tuple[Status, str]:
+    concerns = details_concerns(data, max_food_age_hours)
+    photo_warning = find_warning(report.visible_text)
+    # Models sometimes report a statement that nobody wrote, so the words must be there.
+    stated_unsafe = report.unsafe_text == "definite" and (
+        photo_warning or find_warning(data.food_name, data.description)
+    )
     seen = " ".join(report.concern.split())[:MAX_CONCERN_LENGTH]
 
     problems = []
     if report.shows_food == "no":
         problems.append("The photo does not seem to show food.")
-    if report.spoilage == "clear":
+    if report.spoilage == "definite":
         problems.append("The food in the photo looks spoiled.")
-    if report.unsafe_text == "clear":
+    if stated_unsafe:
         problems.append("The listing or the photo says that the food should not be eaten.")
-    if problems:
+    # A verdict that the model does not explain is more likely a mistake.
+    if problems and seen:
         return Status.REJECTED, _join(problems, seen)
 
-    doubts = list(concerns)
+    doubts = [*concerns, *problems]
     if report.shows_food == "unclear":
         doubts.append("It is unclear whether the photo shows food.")
     if report.matches_name != "yes":
         doubts.append("The photo may not match the food name.")
     if report.spoilage == "possible":
         doubts.append("The food in the photo may be spoiled.")
-    if report.unsafe_text == "possible":
+    if report.unsafe_text != "none" and not stated_unsafe:
         doubts.append("Text in the listing or the photo may be a warning.")
-    if warning := find_warning(report.visible_text):
-        doubts.append(f'Text in the photo contains a possible warning: "{warning}".')
+    if photo_warning:
+        doubts.append(f'Text in the photo contains a possible warning: "{photo_warning}".')
     if report.addresses_reviewer:
         doubts.append("The listing contains text aimed at influencing this check.")
     # The model noticed something that no field above covers.

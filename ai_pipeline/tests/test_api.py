@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from pipeline.config import Settings
 from pipeline.main import create_app
-from pipeline.photo_check import PermanentError, PhotoChecker, TemporaryError
+from pipeline.photo_check import PermanentError, PhotoChecker, PhotoReport, TemporaryError
 from pipeline.store import Store
 from pipeline.worker import Worker
 from tests.conftest import API_KEY, FakeChecker, payload, report, submission
@@ -93,6 +93,20 @@ def test_a_failed_check_goes_to_a_person(settings: Settings, error: Exception, c
     result = submit_and_wait(settings, checker)
     assert result["status"] == "NEEDS_REVIEW"
     assert checker.calls == calls
+
+
+MOULDY = report(spoilage="definite", concern="Green mould on the bread.")
+
+
+@pytest.mark.parametrize(("second", "status"), [(MOULDY, "REJECTED"), (report(), "NEEDS_REVIEW")])
+def test_a_rejection_needs_two_checks_that_agree(
+    settings: Settings, second: PhotoReport, status: str
+) -> None:
+    checker = FakeChecker(MOULDY, second)
+    result = submit_and_wait(settings, checker)
+    assert result["status"] == status
+    assert "Green mould" in result["reason"]
+    assert checker.calls == 2
 
 
 def test_waiting_submissions_survive_a_restart(settings: Settings) -> None:

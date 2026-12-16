@@ -12,7 +12,7 @@ from pipeline.store import Store, Submission
 logger = logging.getLogger(__name__)
 
 # Longer than the slowest possible check, so that no submission is checked twice at once.
-LEASE_SECONDS = 300
+LEASE_SECONDS = 600
 
 
 class Worker:
@@ -67,12 +67,19 @@ class Worker:
 
     def _check(self, submission: Submission) -> None:
         data = SubmissionIn.model_validate_json(submission.payload)
-        concerns = details_concerns(data, self._settings.max_food_age_hours)
+        max_age = self._settings.max_food_age_hours
         if self._checker is None:
             status = Status.NEEDS_REVIEW
+            concerns = details_concerns(data, max_age)
             reason = " ".join(["The photo was not checked automatically.", *concerns])
         else:
-            status, reason = decide(self._checker.check(data), concerns)
+            status, reason = decide(self._checker.check(data), data, max_age)
+            # The donor cannot undo a rejection, so a second look has to agree.
+            if status is Status.REJECTED:
+                second, _ = decide(self._checker.check(data), data, max_age)
+                if second is not Status.REJECTED:
+                    status = Status.NEEDS_REVIEW
+                    reason = f"Two photo checks disagreed. One said: {reason}"
         self._store.finish(submission.id, status, reason)
         logger.info("Submission %s: %s", submission.id, status)
 

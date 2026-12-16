@@ -4,6 +4,7 @@ services:
     runtime: python
     name: secondserve-ai-pipeline
     plan: free
+    region: singapore
     rootDir: ai_pipeline
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn pipeline.main:app --host 0.0.0.0 --port $PORT
@@ -16,8 +17,8 @@ services:
       # Postgres. Render's free disk is wiped whenever the service sleeps.
       - key: DATABASE_URL
         sync: false
-      # For Claude instead of Grok, use ANTHROPIC_API_KEY here.
-      - key: XAI_API_KEY
+      # Another provider works too. The README lists the variables.
+      - key: GROQ_API_KEY
         sync: false
       - key: IMAGE_HOSTS
         sync: false

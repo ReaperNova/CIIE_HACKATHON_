@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./submissions.db"
 
     # Set one of these. Without a key no photo is checked, so every submission goes to a person.
+    groq_api_key: SecretStr = SecretStr("")
     xai_api_key: SecretStr = SecretStr("")
     anthropic_api_key: SecretStr = SecretStr("")
     # Empty means the provider's default model (providers.py).
@@ -25,19 +26,21 @@ class Settings(BaseSettings):
     # A longer gap between preparation and pickup goes to a person.
     max_food_age_hours: float = Field(default=24, gt=0)
 
-    max_attempts: int = Field(default=3, gt=0)
+    max_attempts: int = Field(default=5, gt=0)
     retry_seconds: float = Field(default=15, ge=0)
     worker_poll_seconds: float = Field(default=5, gt=0)
     worker_threads: int = Field(default=2, gt=0)
 
     @model_validator(mode="after")
     def photo_check_is_complete(self) -> "Settings":
-        xai, claude = self.xai_api_key.get_secret_value(), self.anthropic_api_key.get_secret_value()
-        if xai and claude:
-            raise ValueError("Set XAI_API_KEY or ANTHROPIC_API_KEY, not both")
-        if xai.startswith("gsk_"):
-            raise ValueError("XAI_API_KEY holds a Groq key. It needs a Grok key from xAI")
-        if (xai or claude) and not self.image_host_set:
+        keys = [self.groq_api_key, self.xai_api_key, self.anthropic_api_key]
+        chosen = sum(bool(key.get_secret_value()) for key in keys)
+        if chosen > 1:
+            raise ValueError("Set only one of GROQ_API_KEY, XAI_API_KEY and ANTHROPIC_API_KEY")
+        # Groq and Grok are different companies with nearly the same name.
+        if self.xai_api_key.get_secret_value().startswith("gsk_"):
+            raise ValueError("This is a Groq key. Put it in GROQ_API_KEY instead of XAI_API_KEY")
+        if chosen and not self.image_host_set:
             raise ValueError("IMAGE_HOSTS is required for photo checks")
         return self
 

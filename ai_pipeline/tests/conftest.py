@@ -17,12 +17,14 @@ def settings(tmp_path: Path) -> Settings:
         _env_file=None,
         ai_pipeline_api_key=API_KEY,
         database_url=f"sqlite:///{tmp_path}/test.db",
+        groq_api_key="",
         xai_api_key="",
         anthropic_api_key="",
         vision_model="",
         image_hosts="photos.example.com",
         worker_poll_seconds=0.05,
         retry_seconds=0,
+        max_attempts=3,
     )
 
 
@@ -48,6 +50,7 @@ def submission(**changes: object) -> SubmissionIn:
 
 def report(**changes: object) -> PhotoReport:
     values = {
+        "observations": "A steel plate with rice and paneer.",
         "shows_food": "yes",
         "matches_name": "yes",
         "spoilage": "none",
