@@ -2,10 +2,12 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import CheckConstraint, ForeignKey, Index, String, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, CreatedAt, UUIDPrimaryKey, enum_column
 from app.models.enums import ClaimStatus
+from app.models.listing import Listing
+from app.models.user import User
 
 
 class Claim(UUIDPrimaryKey, CreatedAt, Base):
@@ -25,3 +27,8 @@ class Claim(UUIDPrimaryKey, CreatedAt, Base):
     pickup_code: Mapped[str | None] = mapped_column(String(12))
     claimed_at: Mapped[datetime] = mapped_column(server_default=func.now())
     collected_at: Mapped[datetime | None]
+    # Unset when the whole donation was cancelled or closed.
+    cancelled_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+
+    listing: Mapped[Listing] = relationship()
+    claimer: Mapped[User] = relationship(foreign_keys=claimer_id)

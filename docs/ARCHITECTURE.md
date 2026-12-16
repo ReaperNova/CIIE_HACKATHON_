@@ -75,9 +75,8 @@ Every error response is `{"error": {"code", "message", "fields"}}`. Services rai
 ### Fallback text check
 
 - When the AI service cannot be reached after every retry, or refuses or garbles a request, `TextFallback` checks the donation with the ML team's pipeline in `app/ml_pipeline`. The user asked for this on 2026-12-16. It extends the spec, which leaves such donations pending.
-- It reads the food name and description only. It never sees the photo. It can approve or say `NEEDS_REVIEW`, and never rejects.
-- `NEEDS_REVIEW` is not published, and the next run asks the AI service again. A working AI service is never overruled.
-- Known gap: it approves any text that names a known ingredient unless it contains one of a few spoilage words. "Paneer curry, smells bad" is approved.
+- It reads the food name and description only and never sees the photo. It approved "Paneer curry, smells bad" in a test, so it cannot publish anything. The user decided this on 2026-12-16.
+- Its opinion is saved as `ai_review_note` and the listing becomes `NEEDS_REVIEW`. An admin approves or rejects it. If the AI service recovers first, its answer counts.
 - Switch it off with `AI_FALLBACK_ENABLED=false`. It adds about 170 MB of memory once used.
 - The `.joblib` model files run code when loaded, so replace them only with files from the ML team.
 
@@ -90,3 +89,25 @@ Every error response is `{"error": {"code", "message", "fields"}}`. Services rai
 ## Local development
 
 Local development uses Homebrew PostgreSQL 16 instead of Docker, approved on 2026-12-16. Production uses Supabase with the same migrations.
+
+## Reservation and collection
+
+- `app/services/claim.py` locks the listing before every change, so everything that happens to one listing happens in order. Keep this order: listing first, then allocations and claims.
+- The student limit counts reserved and collected portions on one listing. Cancelled ones do not count.
+- An NGO can have one open request per listing. It holds no portions. If too few are left when the donor accepts, the request stays open.
+- The receiver sees the pickup code only while the food is reserved. The donor's answers from the API never contain it. A donor can collect without a code, but a wrong code is refused.
+- Nobody can cancel, accept or collect after the deadline. A cancellation in time returns the portions to the same channel.
+- `close_listing` ends a listing in every case: cancelled, expired, or completed when the last portion is collected.
+
+## Expiry, reports and admin
+
+- The sweep in `app/services/expiry.py` expires active listings, and also pending ones that never got an answer. The spec does not mention those.
+- Reserved claims become `EXPIRED`, which counts as not collected. Unanswered requests become `CANCELLED`.
+- Reminders go out `PICKUP_REMINDER_MINUTES` before the deadline.
+- `claims.cancelled_by_id` tells a person's own cancellations apart from the donor's, so the admin numbers are fair.
+- Reports never suspend anyone. Suspending a donor also hides their donations.
+
+## Added to the spec
+
+- `NGO_REQUEST_RECEIVED` notification, because the spec has no type that tells a donor about a new request.
+- `POST /claims/{id}/report`, `POST /listings/{id}/report` and the admin endpoints for donations. The spec asks for the features but names no endpoints.

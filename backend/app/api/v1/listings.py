@@ -8,15 +8,18 @@ from app.api.deps import DB, require_role
 from app.core.config import get_settings
 from app.models import Listing, User
 from app.models.enums import UserRole
+from app.schemas.claim import ReportIn
 from app.schemas.listing import (
     DonorListingOut,
     ListingCreate,
     ListingUpdate,
     NearbyListings,
-    ReceiverListingOut,
+    ReceiverListingDetail,
 )
+from app.services import claim as claim_service
 from app.services import discovery as discovery_service
 from app.services import listing as listing_service
+from app.services import report as report_service
 from app.services import transfer as transfer_service
 from app.services.storage import ImageStorage, get_storage
 
@@ -55,12 +58,23 @@ def list_nearby(receiver: Receiver, db: DB) -> NearbyListings:
 @router.get("/{listing_id}")
 def get_listing(
     listing_id: uuid.UUID, user: DonorOrReceiver, db: DB
-) -> DonorListingOut | ReceiverListingOut:
+) -> DonorListingOut | ReceiverListingDetail:
     if user.role is UserRole.DONOR:
         return DonorListingOut.model_validate(
             listing_service.get_donor_listing(db, user, listing_id)
         )
-    return discovery_service.get_visible_listing(db, user, listing_id)
+    listing = discovery_service.get_visible_listing(db, user, listing_id)
+    limits = claim_service.get_limits(db, user, listing_id, listing.available_quantity)
+    return ReceiverListingDetail(
+        **listing.model_dump(),
+        claimable_quantity=limits.quantity,
+        request_open=limits.request_open,
+    )
+
+
+@router.post("/{listing_id}/report", status_code=status.HTTP_204_NO_CONTENT)
+def report_listing(listing_id: uuid.UUID, data: ReportIn, receiver: Receiver, db: DB) -> None:
+    report_service.report_listing(db, receiver, listing_id, data.reason)
 
 
 @router.patch("/{listing_id}", response_model=DonorListingOut)

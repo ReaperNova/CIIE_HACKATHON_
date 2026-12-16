@@ -1,71 +1,17 @@
-import threading
-from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
-
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.database import engine
 from app.core.errors import ConflictError
-from app.models import DistributionAllocation, Listing, User
+from app.models import User
 from app.models.enums import AllocationType, ListingStatus
 from app.services import allocation as inventory
 from app.services.transfer import release_by_donor, release_due
 from tests.factories import bearer, make_active_listing, make_ngo, make_student
+from tests.inventory import closing_in, counts, run_together, side
 
 STUDENT, NGO = AllocationType.STUDENT, AllocationType.NGO
-
-
-def side(db: Session, listing: Listing, channel: AllocationType) -> DistributionAllocation:
-    db.refresh(listing, ["allocations"])
-    allocation = next(a for a in listing.allocations if a.allocation_type is channel)
-    db.refresh(allocation)
-    return allocation
-
-
-def counts(db: Session, listing: Listing, channel: AllocationType) -> tuple[int, int, int, int]:
-    """(allocated, available, reserved, collected)"""
-    row = side(db, listing, channel)
-    return (
-        row.allocated_quantity,
-        row.available_quantity,
-        row.reserved_quantity,
-        row.collected_quantity,
-    )
-
-
-def closing_in(minutes: float) -> dict:
-    now = datetime.now(UTC)
-    return {
-        "prepared_at": now - timedelta(hours=5),
-        "pickup_deadline": now + timedelta(minutes=minutes),
-    }
-
-
-def run_together(*actions: Callable[[Session], object]) -> list[object]:
-    """Run each action in its own thread and transaction, started at the same moment."""
-    barrier = threading.Barrier(len(actions))
-    results: list[object] = [None] * len(actions)
-
-    def run(index: int, action: Callable[[Session], object]) -> None:
-        with Session(engine) as session:
-            barrier.wait()
-            try:
-                action(session)
-                session.commit()
-                results[index] = "ok"
-            except Exception as error:
-                session.rollback()
-                results[index] = error
-
-    threads = [threading.Thread(target=run, args=item) for item in enumerate(actions)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=20)
-    return results
 
 
 # --- moving portions ---

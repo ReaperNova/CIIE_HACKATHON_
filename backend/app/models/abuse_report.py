@@ -1,10 +1,12 @@
 import uuid
 
 from sqlalchemy import ForeignKey, Text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, CreatedAt, UUIDPrimaryKey, enum_column
 from app.models.enums import AbuseReportStatus
+from app.models.listing import Listing
+from app.models.user import User
 
 
 class AbuseReport(UUIDPrimaryKey, CreatedAt, Base):
@@ -19,3 +21,7 @@ class AbuseReport(UUIDPrimaryKey, CreatedAt, Base):
         default=AbuseReportStatus.OPEN,
         server_default=AbuseReportStatus.OPEN.value,
     )
+
+    reported_user: Mapped[User] = relationship(foreign_keys=reported_user_id)
+    reporter: Mapped[User] = relationship(foreign_keys=reporter_id)
+    listing: Mapped[Listing | None] = relationship()

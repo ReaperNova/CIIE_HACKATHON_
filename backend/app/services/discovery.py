@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import NotFoundError
 from app.models import DistributionAllocation, DonorProfile, Listing, User
-from app.models.enums import AllocationStatus, ListingStatus
+from app.models.enums import AccountStatus, AllocationStatus, ListingStatus
 from app.schemas.listing import NearbyListings, ReceiverListingOut
 from app.services.location import Receiver, distance_km, get_receiver, within_radius
 
@@ -43,7 +43,9 @@ def _visible_to(receiver: Receiver) -> Select[tuple[Listing, int, str, float]]:
         )
         .join(DistributionAllocation, DistributionAllocation.listing_id == Listing.id)
         .join(DonorProfile, DonorProfile.user_id == Listing.donor_id)
+        .join(User, User.id == Listing.donor_id)
         .where(
+            User.account_status == AccountStatus.ACTIVE,
             Listing.status == ListingStatus.ACTIVE,
             Listing.pickup_deadline > datetime.now(UTC),
             DistributionAllocation.allocation_type == receiver.channel,

@@ -81,7 +81,11 @@ export function NGOQueuePage() {
           No organisations are waiting.
         </p>
       )}
-      <ul className="grid gap-4">{query.data?.map((ngo) => <NGOCard key={ngo.id} ngo={ngo} />)}</ul>
+      <ul className="grid gap-4">
+        {query.data?.map((ngo) => (
+          <NGOCard key={ngo.id} ngo={ngo} />
+        ))}
+      </ul>
     </div>
   )
 }

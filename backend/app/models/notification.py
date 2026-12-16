@@ -11,6 +11,7 @@ from app.models.enums import NotificationType
 REPEATABLE_TYPES = (
     NotificationType.RESERVATION_CONFIRMED,
     NotificationType.RESERVATION_CANCELLED,
+    NotificationType.NGO_REQUEST_RECEIVED,
     NotificationType.NGO_ALLOCATION_ACCEPTED,
     NotificationType.NGO_ALLOCATION_REJECTED,
     NotificationType.COLLECTION_COMPLETED,

@@ -11,7 +11,7 @@ from app.core.config import get_settings
 from app.core.errors import ConflictError
 from app.models import DistributionAllocation, Listing, User
 from app.models.enums import AllocationType, ListingStatus
-from app.services.listing import get_donor_listing
+from app.services.listing import get_donor_listing, is_open, lock_listing
 from app.services.notification import notify_released
 
 logger = logging.getLogger(__name__)
@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 def release_by_donor(db: Session, donor: User, listing_id: uuid.UUID) -> Listing:
     listing = get_donor_listing(db, donor, listing_id, lock=True)
-    if not _is_open(listing):
+    if not is_open(listing):
         raise ConflictError("Only an active donation can be released.", "listing_not_active")
     if _transfer(db, listing) == 0:
         raise ConflictError("There are no unclaimed student portions.", "nothing_to_release")
@@ -45,23 +45,14 @@ def release_due(db: Session) -> None:
     db.commit()
     for listing_id in due:
         try:
-            listing = db.scalars(
-                select(Listing)
-                .where(Listing.id == listing_id)
-                .with_for_update(key_share=True)
-                .execution_options(populate_existing=True)
-            ).one()
+            listing = lock_listing(db, listing_id)
             # The donor may have cancelled it, or the deadline passed, since the query above.
-            if _is_open(listing):
+            if listing and is_open(listing):
                 _transfer(db, listing)
             db.commit()
         except Exception:
             db.rollback()
             logger.exception("Could not release listing %s", listing_id)
-
-
-def _is_open(listing: Listing) -> bool:
-    return listing.status is ListingStatus.ACTIVE and listing.pickup_deadline > datetime.now(UTC)
 
 
 def _transfer(db: Session, listing: Listing) -> int:

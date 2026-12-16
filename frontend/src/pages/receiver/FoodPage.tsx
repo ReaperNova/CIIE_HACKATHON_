@@ -2,7 +2,10 @@ import { lazy, Suspense } from 'react'
 import { useParams } from 'react-router'
 import { BackLink } from '@/components/BackLink'
 import { QueryState } from '@/components/QueryState'
+import { ReportForm } from '@/components/ReportForm'
+import { useAuth } from '@/hooks/useAuth'
 import { useNearbyListing } from '@/hooks/useListings'
+import { ClaimForm } from '@/pages/receiver/ClaimForm'
 import { formatPortions } from '@/utils/portions'
 import { formatTime } from '@/utils/time'
 
@@ -10,6 +13,7 @@ const LocationMap = lazy(() => import('@/components/LocationMap'))
 
 export function FoodPage({ home }: { home: string }) {
   const { id = '' } = useParams()
+  const { user } = useAuth()
   const query = useNearbyListing(id)
   const food = query.data
 
@@ -53,6 +57,7 @@ export function FoodPage({ home }: { home: string }) {
               The donor is responsible for this food. Our automated check does not certify that it
               is safe to eat.
             </p>
+            <ClaimForm food={food} isNGO={user?.role === 'NGO'} claimsPath={`${home}/claims`} />
           </div>
           <section className="space-y-3 md:col-span-2">
             <h2 className="text-xl font-semibold">Where to collect</h2>
@@ -68,6 +73,7 @@ export function FoodPage({ home }: { home: string }) {
                 <LocationMap value={food} />
               </Suspense>
             </div>
+            <ReportForm path={`/listings/${food.id}`} label="Report this donation" />
           </section>
         </article>
       )}

@@ -11,13 +11,13 @@ import type { Notification } from '@/services/notifications'
 import { homePath } from '@/utils/roles'
 import { formatTime } from '@/utils/time'
 
+const NEW_FOOD = ['NEW_FOOD_STUDENT', 'NEW_FOOD_NGO', 'STUDENT_ALLOCATION_RELEASED']
+
 function destination({ listing_id, notification_type }: Notification, role: Role) {
-  const isReceiver = role === 'STUDENT' || role === 'NGO'
-  // A cancelled donation no longer has a page.
-  if (isReceiver && listing_id && notification_type !== 'DONATION_CANCELLED') {
-    return `${homePath[role]}/food/${listing_id}`
-  }
-  return homePath[role]
+  if (role === 'DONOR' || role === 'ADMIN') return homePath[role]
+  return NEW_FOOD.includes(notification_type)
+    ? `${homePath[role]}/food/${listing_id}`
+    : `${homePath[role]}/claims`
 }
 
 export function NotificationsPage() {

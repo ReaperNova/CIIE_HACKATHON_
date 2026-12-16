@@ -5,6 +5,7 @@ import { buttonVariants } from '@/components/ui/button'
 import { useAuth } from '@/hooks/useAuth'
 import { useMyListings } from '@/hooks/useListings'
 import { DonorListingCard } from '@/pages/donor/DonorListingCard'
+import { IncomingClaims } from '@/pages/donor/IncomingClaims'
 import type { DonorListing } from '@/services/listings'
 
 function Section({ title, listings }: { title: string; listings: DonorListing[] }) {
@@ -40,6 +41,7 @@ export function DonorDashboard() {
         </Link>
       </div>
 
+      <IncomingClaims />
       <QueryState query={query} loading="Loading your donations…" />
       {data?.length === 0 && (
         <p className="rounded-2xl border border-dashed p-10 text-center text-muted-foreground">

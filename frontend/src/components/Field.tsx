@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import { useId, type ComponentProps } from 'react'
 import { Input } from '@/components/ui/input'
 
 interface FieldProps extends ComponentProps<'input'> {
@@ -10,22 +10,24 @@ interface FieldProps extends ComponentProps<'input'> {
 
 export function Field({ name, label, hint, error, ...props }: FieldProps) {
   const note = error ?? hint
+  // Several cards on one page can show the same field.
+  const id = useId()
   return (
     <div className="space-y-1.5">
-      <label htmlFor={name} className="text-sm font-medium">
+      <label htmlFor={id} className="text-sm font-medium">
         {label}
       </label>
       <Input
-        id={name}
+        id={id}
         name={name}
         required
         aria-invalid={error ? true : undefined}
-        aria-describedby={note ? `${name}-note` : undefined}
+        aria-describedby={note ? `${id}-note` : undefined}
         {...props}
       />
       {note && (
         <p
-          id={`${name}-note`}
+          id={`${id}-note`}
           className={`text-sm ${error ? 'text-destructive' : 'text-muted-foreground'}`}
         >
           {note}

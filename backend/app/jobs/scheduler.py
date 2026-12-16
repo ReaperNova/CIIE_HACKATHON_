@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from app.core.config import get_settings
 from app.jobs.ai_status import poll_ai_status
 from app.jobs.allocation_release import release_allocations
+from app.jobs.expiry import sweep_expired
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,7 @@ async def run_jobs(_: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     tasks = [
         asyncio.create_task(_repeat(poll_ai_status, settings.ai_poll_seconds)),
+        asyncio.create_task(_repeat(sweep_expired, settings.sweep_seconds)),
         asyncio.create_task(_repeat(release_allocations, settings.sweep_seconds)),
     ]
     yield

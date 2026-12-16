@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
-import { LISTINGS, NOTIFICATIONS } from '@/hooks/queryKeys'
+import { CLAIMS, LISTINGS, NOTIFICATIONS } from '@/hooks/queryKeys'
 import * as notifications from '@/services/notifications'
 
 const DEFAULT_POLL_SECONDS = 30
@@ -20,6 +20,7 @@ export function useNotifications() {
   useEffect(() => {
     if (previous.current && newest !== previous.current) {
       void queryClient.invalidateQueries({ queryKey: LISTINGS })
+      void queryClient.invalidateQueries({ queryKey: CLAIMS })
     }
     previous.current = newest
   }, [newest, queryClient])

@@ -1,12 +1,7 @@
 import { api } from '@/services/api'
 
 export type ListingStatus =
-  | 'PENDING_AI'
-  | 'ACTIVE'
-  | 'AI_REJECTED'
-  | 'EXPIRED'
-  | 'CANCELLED'
-  | 'COMPLETED'
+  'PENDING_AI' | 'ACTIVE' | 'AI_REJECTED' | 'EXPIRED' | 'CANCELLED' | 'COMPLETED'
 
 export interface Allocation {
   id: string
@@ -69,10 +64,15 @@ export interface NearbyListing {
   distance_km: number
 }
 
+export interface NearbyListingDetail extends NearbyListing {
+  claimable_quantity: number
+  request_open: boolean
+}
+
 export const getNearby = () =>
   api
     .get<{ radius_km: number; listings: NearbyListing[] }>('/listings/nearby')
     .then((response) => response.data)
 
 export const getNearbyListing = (id: string) =>
-  api.get<NearbyListing>(`/listings/${id}`).then((response) => response.data)
+  api.get<NearbyListingDetail>(`/listings/${id}`).then((response) => response.data)

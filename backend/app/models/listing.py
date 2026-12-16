@@ -14,6 +14,7 @@ from app.models.base import (
     enum_column,
 )
 from app.models.enums import AIApprovalStatus, ListingStatus
+from app.models.user import User
 
 
 class Listing(UUIDPrimaryKey, CreatedAt, UpdatedAt, Base):
@@ -49,7 +50,10 @@ class Listing(UUIDPrimaryKey, CreatedAt, UpdatedAt, Base):
     )
     ai_submission_id: Mapped[str | None] = mapped_column(String(200))
     ai_rejection_reason: Mapped[str | None] = mapped_column(Text)
+    # What the automated check told the admin who has to decide.
+    ai_review_note: Mapped[str | None] = mapped_column(Text)
 
+    donor: Mapped[User] = relationship()
     allocations: Mapped[list[DistributionAllocation]] = relationship(
         back_populates="listing", order_by=DistributionAllocation.allocation_type.desc()
     )

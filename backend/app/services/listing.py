@@ -92,24 +92,55 @@ def cancel_listing(db: Session, donor: User, listing_id: uuid.UUID) -> Listing:
     listing = get_donor_listing(db, donor, listing_id, lock=True)
     if listing.status is not ListingStatus.ACTIVE:
         raise ConflictError("Only an active donation can be cancelled.", "listing_not_active")
-    listing.status = ListingStatus.CANCELLED
+    closed = close_listing(db, listing, ListingStatus.CANCELLED)
+    notify_donation_cancelled(db, listing, {claim.claimer_id for claim in closed})
+    db.commit()
+    return listing
+
+
+def lock_listing(db: Session, listing_id: uuid.UUID) -> Listing | None:
+    """Read the listing as it is now and hold it until the transaction ends."""
+    return db.scalar(
+        select(Listing)
+        .where(Listing.id == listing_id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )
+
+
+def is_open(listing: Listing) -> bool:
+    return listing.status is ListingStatus.ACTIVE and listing.pickup_deadline > datetime.now(UTC)
+
+
+def close_listing(
+    db: Session,
+    listing: Listing,
+    status: ListingStatus,
+    *,
+    reserved_becomes: ClaimStatus = ClaimStatus.CANCELLED,
+) -> Sequence[Claim]:
+    """End a listing: void its uncollected portions and return the claims this closed.
+
+    Unanswered requests become CANCELLED. The caller holds the listing lock and commits.
+    """
+    listing.status = status
     db.execute(
         update(DistributionAllocation)
         .where(DistributionAllocation.listing_id == listing.id)
         .values(available_quantity=0, reserved_quantity=0, status=AllocationStatus.CLOSED)
     )
-    claimer_ids = db.scalars(
-        update(Claim)
+    claims = db.scalars(
+        select(Claim)
         .where(
             Claim.listing_id == listing.id,
             Claim.status.in_([ClaimStatus.REQUESTED, ClaimStatus.RESERVED]),
         )
-        .values(status=ClaimStatus.CANCELLED)
-        .returning(Claim.claimer_id)
+        .execution_options(populate_existing=True)
     ).all()
-    notify_donation_cancelled(db, listing, set(claimer_ids))
-    db.commit()
-    return listing
+    for claim in claims:
+        was_reserved = claim.status is ClaimStatus.RESERVED
+        claim.status = reserved_becomes if was_reserved else ClaimStatus.CANCELLED
+    return claims
 
 
 def _check_split(data: ListingCreate) -> None:

@@ -83,9 +83,7 @@ export function DonorListingCard({ listing }: { listing: DonorListing }) {
       <div className="flex flex-1 flex-col gap-3 p-5">
         <div className="flex items-start justify-between gap-3">
           <h3 className="text-lg leading-snug font-semibold wrap-anywhere">{listing.food_name}</h3>
-          <span
-            className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${status.style}`}
-          >
+          <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${status.style}`}>
             {status.label}
           </span>
         </div>
@@ -104,7 +102,7 @@ export function DonorListingCard({ listing }: { listing: DonorListing }) {
             {listing.pickup_instructions}, {listing.pickup_address}
           </span>
         </p>
-        <Inventory listing={listing} />
+        {listing.status !== 'AI_REJECTED' && <Inventory listing={listing} />}
         {error && <FormError message={toApiError(error).message} />}
 
         {mode === 'edit' && (

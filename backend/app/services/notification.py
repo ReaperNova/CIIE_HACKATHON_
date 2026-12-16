@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import NotFoundError
-from app.models import DonorProfile, Listing, Notification, User
+from app.models import Claim, DonorProfile, Listing, Notification, User
 from app.models.enums import AllocationType, NotificationType
 from app.schemas.notification import NotificationFeed, NotificationOut
 from app.services.location import find_receivers
@@ -60,6 +60,130 @@ def notify_donation_cancelled(
     )
 
 
+def notify_reserved(db: Session, claim: Claim) -> None:
+    listing, portions = claim.listing, format_portions(claim.quantity)
+    deadline = format_deadline(listing.pickup_deadline)
+    _add(
+        db,
+        [claim.claimer_id],
+        listing,
+        NotificationType.RESERVATION_CONFIRMED,
+        "Reservation confirmed",
+        f"{listing.food_name} · {portions} · Collect from {listing.pickup_instructions} "
+        f"by {deadline}",
+    )
+    _add(
+        db,
+        [listing.donor_id],
+        listing,
+        NotificationType.RESERVATION_CONFIRMED,
+        "New reservation",
+        f"A student reserved {portions} of {listing.food_name}.",
+    )
+
+
+def notify_requested(db: Session, claim: Claim) -> None:
+    _add(
+        db,
+        [claim.listing.donor_id],
+        claim.listing,
+        NotificationType.NGO_REQUEST_RECEIVED,
+        "New NGO request",
+        f"An NGO asked for {format_portions(claim.quantity)} of {claim.listing.food_name}. "
+        "Please accept or reject it.",
+    )
+
+
+def notify_request_accepted(db: Session, claim: Claim) -> None:
+    listing = claim.listing
+    _add(
+        db,
+        [claim.claimer_id],
+        listing,
+        NotificationType.NGO_ALLOCATION_ACCEPTED,
+        "Request accepted",
+        f"{listing.food_name} · {format_portions(claim.quantity)} · Collect from "
+        f"{listing.pickup_instructions} by {format_deadline(listing.pickup_deadline)}",
+    )
+
+
+def notify_request_rejected(db: Session, claim: Claim) -> None:
+    _add(
+        db,
+        [claim.claimer_id],
+        claim.listing,
+        NotificationType.NGO_ALLOCATION_REJECTED,
+        "Request not accepted",
+        f"The donor could not give you {format_portions(claim.quantity)} of "
+        f"{claim.listing.food_name}.",
+    )
+
+
+def notify_claim_cancelled(db: Session, claim: Claim, *, by_receiver: bool) -> None:
+    """Tell the other side."""
+    listing, portions = claim.listing, format_portions(claim.quantity)
+    if by_receiver:
+        message = f"A reservation of {portions} of {listing.food_name} was cancelled."
+    else:
+        message = (
+            f"The donor cancelled your reservation of {portions} of {listing.food_name}. "
+            "Please do not travel to collect it."
+        )
+    _add(
+        db,
+        [listing.donor_id if by_receiver else claim.claimer_id],
+        listing,
+        NotificationType.RESERVATION_CANCELLED,
+        "Reservation cancelled",
+        message,
+    )
+
+
+def notify_collected(db: Session, claim: Claim) -> None:
+    _add(
+        db,
+        [claim.claimer_id],
+        claim.listing,
+        NotificationType.COLLECTION_COMPLETED,
+        "Food collected",
+        f"You collected {format_portions(claim.quantity)} of {claim.listing.food_name}. Thank you!",
+    )
+
+
+def notify_pickup_soon(db: Session, claim: Claim) -> None:
+    listing = claim.listing
+    _add(
+        db,
+        [claim.claimer_id],
+        listing,
+        NotificationType.PICKUP_REMINDER,
+        "Collect your food soon",
+        f"{listing.food_name} · Collect from {listing.pickup_instructions} by "
+        f"{format_deadline(listing.pickup_deadline)}",
+    )
+
+
+def notify_expired(db: Session, listing: Listing, claimer_ids: Iterable[uuid.UUID]) -> None:
+    title = "Donation expired"
+    kind = NotificationType.DONATION_EXPIRED
+    _add(
+        db,
+        [listing.donor_id],
+        listing,
+        kind,
+        title,
+        f"The pickup time for {listing.food_name} has passed, so it is closed.",
+    )
+    _add(
+        db,
+        claimer_ids,
+        listing,
+        kind,
+        title,
+        f"The pickup time for {listing.food_name} has passed. It can no longer be collected.",
+    )
+
+
 def get_feed(db: Session, user: User) -> NotificationFeed:
     """The newest notifications, with the unread total and how often to ask again."""
     mine = Notification.user_id == user.id
@@ -98,6 +222,10 @@ def mark_all_read(db: Session, user: User) -> None:
     db.commit()
 
 
+def format_portions(count: int) -> str:
+    return f"{count} {'portion' if count == 1 else 'portions'}"
+
+
 def format_deadline(deadline: datetime) -> str:
     """'4 PM' or '4:30 PM' in India time, with the date when it is not today."""
     local = deadline.astimezone(INDIA)
@@ -125,7 +253,7 @@ def _notify_receivers(
     message = " · ".join(
         [
             listing.food_name,
-            f"{portions} {'portion' if portions == 1 else 'portions'}",
+            format_portions(portions),
             donor_name or "",
             f"Pickup by {format_deadline(listing.pickup_deadline)}",
         ]

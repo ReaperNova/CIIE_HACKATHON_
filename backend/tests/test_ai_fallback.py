@@ -51,17 +51,26 @@ def test_models_load() -> None:
 
 
 @pytest.mark.parametrize("error", [AIUnavailableError("down"), AIRequestError("HTTP 400")])
-def test_fallback_publishes_recognised_food_when_the_pipeline_fails(
-    db: Session, error: Exception
+@pytest.mark.parametrize(
+    ("food_name", "description", "opinion"),
+    [
+        ("Paneer Thali", None, "looks fine"),
+        ("Paneer curry", "smells bad, two days old", "looks fine"),
+        ("Paneer Thali", "paneer, smells spoiled", "is not sure"),
+        ("Mystery item", "some stuff", "is not sure"),
+    ],
+)
+def test_fallback_never_publishes_and_leaves_a_note_for_the_admin(
+    db: Session, error: Exception, food_name: str, description: str | None, opinion: str
 ) -> None:
     make_student(db)
-    listing = pending(db)
+    listing = pending(db, food_name, description=description)
     process_pending_listings(db, FailingClient(error), TextFallback())
     db.refresh(listing)
-    assert listing.status is ListingStatus.ACTIVE
-    assert listing.ai_approval_status is AIApprovalStatus.APPROVED
-    assert {a.status for a in listing.allocations} == {AllocationStatus.ACTIVE}
-    assert len(db.scalars(select(Notification)).all()) == 1
+    assert listing.status is ListingStatus.PENDING_AI
+    assert listing.ai_approval_status is AIApprovalStatus.NEEDS_REVIEW
+    assert opinion in listing.ai_review_note
+    assert db.scalars(select(Notification)).all() == []
 
 
 def test_every_listing_is_checked_but_a_dead_pipeline_is_tried_once(db: Session) -> None:
@@ -71,25 +80,24 @@ def test_every_listing_is_checked_but_a_dead_pipeline_is_tried_once(db: Session)
     assert client.calls == 1
     for listing in listings:
         db.refresh(listing)
-        assert listing.status is ListingStatus.ACTIVE
+        assert listing.ai_approval_status is AIApprovalStatus.NEEDS_REVIEW
 
 
 @pytest.mark.parametrize(
-    ("food_name", "description"),
-    [("Mystery item", "some stuff"), ("Paneer Thali", "paneer, smells spoiled")],
+    ("answer", "status"),
+    [
+        (AIApprovalStatus.APPROVED, ListingStatus.ACTIVE),
+        (AIApprovalStatus.REJECTED, ListingStatus.AI_REJECTED),
+    ],
 )
-def test_unsure_result_is_not_published_and_the_pipeline_can_still_decide(
-    db: Session, food_name: str, description: str
+def test_a_recovered_pipeline_can_still_decide(
+    db: Session, answer: AIApprovalStatus, status: ListingStatus
 ) -> None:
-    listing = pending(db, food_name, description=description)
+    listing = pending(db)
     process_pending_listings(db, FailingClient(AIUnavailableError("down")), TextFallback())
+    process_pending_listings(db, MockAIClient(answer), TextFallback())
     db.refresh(listing)
-    assert listing.status is ListingStatus.PENDING_AI
-    assert listing.ai_approval_status is AIApprovalStatus.NEEDS_REVIEW
-
-    process_pending_listings(db, MockAIClient(AIApprovalStatus.REJECTED), TextFallback())
-    db.refresh(listing)
-    assert listing.status is ListingStatus.AI_REJECTED
+    assert listing.status is status
 
 
 @pytest.mark.parametrize(

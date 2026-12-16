@@ -1,6 +1,7 @@
 import { Clock, MapPin, Navigation } from 'lucide-react'
 import { Link } from 'react-router'
 import { QueryState } from '@/components/QueryState'
+import { buttonVariants } from '@/components/ui/button'
 import { useAuth } from '@/hooks/useAuth'
 import { useNearby } from '@/hooks/useListings'
 import type { NearbyListing } from '@/services/listings'
@@ -54,20 +55,25 @@ export function NearbyPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-semibold text-primary">
-          {ngo ? 'Bulk donations near you' : 'Free food near you'}
-        </h1>
-        <p className="mt-2 flex flex-wrap items-center gap-x-2 text-muted-foreground">
-          <MapPin aria-hidden className="size-4" />
-          <span className="wrap-anywhere">{address}</span>
-          <Link
-            to="location"
-            className="py-2 font-medium text-primary underline underline-offset-4"
-          >
-            Change
-          </Link>
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-semibold text-primary">
+            {ngo ? 'Bulk donations near you' : 'Free food near you'}
+          </h1>
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 text-muted-foreground">
+            <MapPin aria-hidden className="size-4" />
+            <span className="wrap-anywhere">{address}</span>
+            <Link
+              to="location"
+              className="py-2 font-medium text-primary underline underline-offset-4"
+            >
+              Change
+            </Link>
+          </p>
+        </div>
+        <Link to="claims" className={buttonVariants({ size: 'lg', variant: 'secondary' })}>
+          Your reservations
+        </Link>
       </div>
 
       {unverified && (

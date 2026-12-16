@@ -18,8 +18,9 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.models import Listing
-from app.models.enums import AIApprovalStatus, AllocationStatus, ListingStatus
-from app.services.notification import notify_new_food
+from app.models.enums import AIApprovalStatus, ListingStatus
+from app.services.approval import apply_decision
+from app.services.listing import lock_listing
 
 logger = logging.getLogger(__name__)
 
@@ -60,8 +61,8 @@ class MockAIClient:
 
 
 class TextFallback:
-    """Checks the donor's words with the bundled text pipeline. It never sees the photo, and
-    never rejects: anything it is unsure about stays NEEDS_REVIEW, which is not published."""
+    """Checks the donor's words with the bundled text pipeline. It never sees the photo, so it
+    cannot publish anything: its opinion becomes a note for the admin who decides."""
 
     def check(self, listing: Listing) -> AIResult:
         # Imported here because scikit-learn is slow to load and rarely needed.
@@ -70,7 +71,9 @@ class TextFallback:
 
         request = DetectRequest(food_name=listing.food_name, description=listing.description)
         result = detect(request)
-        return AIResult(AIApprovalStatus(result.status), result.reason)
+        opinion = "looks fine" if result.status == AIApprovalStatus.APPROVED else "is not sure"
+        note = f"The text check {opinion}. {result.reason}"
+        return AIResult(AIApprovalStatus.NEEDS_REVIEW, note)
 
 
 class _SubmissionResponse(BaseModel):
@@ -156,8 +159,8 @@ def create_fallback(settings: Settings) -> TextFallback | None:
 def process_pending_listings(
     db: Session, client: AIClient, fallback: TextFallback | None = None
 ) -> None:
-    """Submit new listings and apply results. When the pipeline fails, the fallback decides.
-    Without an approval the listing stays PENDING_AI and the next run asks the pipeline again."""
+    """Submit new listings and apply results. When the pipeline fails, the fallback hands
+    the listing to an admin. Until either approves, the next run asks the pipeline again."""
     pending = select(Listing.id).where(Listing.status == ListingStatus.PENDING_AI)
     listing_ids = db.scalars(pending.order_by(Listing.created_at)).all()
     db.commit()
@@ -178,9 +181,11 @@ def process_pending_listings(
 
 def _run_fallback(db: Session, fallback: TextFallback, listing_id: uuid.UUID) -> None:
     try:
-        result = fallback.check(db.get_one(Listing, listing_id))
-        _apply_result(db, listing_id, result)
-        logger.warning("Fallback text check for listing %s: %s", listing_id, result.status)
+        listing = db.get_one(Listing, listing_id)
+        if listing.ai_approval_status is AIApprovalStatus.NEEDS_REVIEW:
+            return
+        _apply_result(db, listing_id, fallback.check(listing))
+        logger.warning("AI check failed. Listing %s waits for an admin.", listing_id)
     except Exception:
         db.rollback()
         logger.exception("Fallback text check failed for listing %s", listing_id)
@@ -197,20 +202,7 @@ def _process_listing(db: Session, client: AIClient, listing_id: uuid.UUID) -> No
 
 
 def _apply_result(db: Session, listing_id: uuid.UUID, result: AIResult) -> None:
-    listing = db.scalars(
-        select(Listing)
-        .where(Listing.id == listing_id)
-        .with_for_update(key_share=True)
-        .execution_options(populate_existing=True)
-    ).one()
-    if listing.status is ListingStatus.PENDING_AI:
-        listing.ai_approval_status = result.status
-        if result.status is AIApprovalStatus.APPROVED:
-            listing.status = ListingStatus.ACTIVE
-            for allocation in listing.allocations:
-                allocation.status = AllocationStatus.ACTIVE
-            notify_new_food(db, listing)
-        elif result.status is AIApprovalStatus.REJECTED:
-            listing.status = ListingStatus.AI_REJECTED
-            listing.ai_rejection_reason = result.reason
+    listing = lock_listing(db, listing_id)
+    if listing:
+        apply_decision(db, listing, result.status, result.reason)
     db.commit()

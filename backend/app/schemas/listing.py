@@ -96,6 +96,13 @@ class ReceiverListingOut(BaseModel):
     distance_km: float
 
 
+class ReceiverListingDetail(ReceiverListingOut):
+    """Adds what this receiver can still claim."""
+
+    claimable_quantity: int
+    request_open: bool
+
+
 class NearbyListings(BaseModel):
     radius_km: float
     listings: list[ReceiverListingOut]
