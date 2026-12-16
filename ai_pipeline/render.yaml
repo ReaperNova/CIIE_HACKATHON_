@@ -1,0 +1,22 @@
+# Render Blueprint. Choose ai_pipeline/render.yaml as the Blueprint path.
+services:
+  - type: web
+    runtime: python
+    name: secondserve-ai-pipeline
+    plan: free
+    rootDir: ai_pipeline
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn pipeline.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.11
+      - key: AI_PIPELINE_API_KEY
+        generateValue: true
+      # Postgres. Render's free disk is wiped whenever the service sleeps.
+      - key: DATABASE_URL
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: IMAGE_HOSTS
+        sync: false
