@@ -35,7 +35,8 @@ function FollowPin({ latitude, longitude }: Coordinates) {
 
 interface LocationMapProps {
   value: Coordinates | null
-  onPick: (value: Coordinates) => void
+  /** Leave out to show a map that cannot be changed. */
+  onPick?: (value: Coordinates) => void
 }
 
 export default function LocationMap({ value, onPick }: LocationMapProps) {
@@ -49,7 +50,7 @@ export default function LocationMap({ value, onPick }: LocationMapProps) {
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
       />
-      <ClickToPlace onPick={onPick} />
+      {onPick && <ClickToPlace onPick={onPick} />}
       {value && (
         <>
           <FollowPin {...value} />

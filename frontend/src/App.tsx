@@ -1,18 +1,17 @@
 import { Navigate, Route, Routes } from 'react-router'
 import { RequireRole } from '@/components/RequireRole'
 import { AppLayout } from '@/layouts/AppLayout'
-import { HomePage } from '@/pages/HomePage'
+import { NGOQueuePage } from '@/pages/admin/NGOQueuePage'
 import { CreateDonationPage } from '@/pages/donor/CreateDonationPage'
 import { DonorDashboard } from '@/pages/donor/DonorDashboard'
 import { LandingPage } from '@/pages/LandingPage'
 import { LoginPage } from '@/pages/LoginPage'
+import { FoodPage } from '@/pages/receiver/FoodPage'
+import { LocationPage } from '@/pages/receiver/LocationPage'
+import { NearbyPage } from '@/pages/receiver/NearbyPage'
 import { RegisterPage } from '@/pages/RegisterPage'
 import { StatusPage } from '@/pages/StatusPage'
-import type { Role } from '@/services/auth'
 import { homePath } from '@/utils/roles'
-
-// Roles whose own dashboard is not built yet.
-const placeholderRoles: Role[] = ['STUDENT', 'NGO', 'ADMIN']
 
 export function App() {
   return (
@@ -22,15 +21,20 @@ export function App() {
         <Route path="login" element={<LoginPage />} />
         <Route path="register/:role" element={<RegisterPage />} />
         <Route path="status" element={<StatusPage />} />
-        <Route path="donor" element={<RequireRole role="DONOR" />}>
+        <Route path={homePath.DONOR} element={<RequireRole role="DONOR" />}>
           <Route index element={<DonorDashboard />} />
           <Route path="new" element={<CreateDonationPage />} />
         </Route>
-        {placeholderRoles.map((role) => (
+        {(['STUDENT', 'NGO'] as const).map((role) => (
           <Route key={role} path={homePath[role]} element={<RequireRole role={role} />}>
-            <Route index element={<HomePage />} />
+            <Route index element={<NearbyPage />} />
+            <Route path="food/:id" element={<FoodPage home={homePath[role]} />} />
+            <Route path="location" element={<LocationPage home={homePath[role]} />} />
           </Route>
         ))}
+        <Route path={homePath.ADMIN} element={<RequireRole role="ADMIN" />}>
+          <Route index element={<NGOQueuePage />} />
+        </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

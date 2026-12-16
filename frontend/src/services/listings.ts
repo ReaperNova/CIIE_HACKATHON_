@@ -47,3 +47,27 @@ export const updatePickupInstructions = (id: string, pickup_instructions: string
   api
     .patch<DonorListing>(`/listings/${id}`, { pickup_instructions })
     .then((response) => response.data)
+
+export interface NearbyListing {
+  id: string
+  donor_name: string
+  food_name: string
+  description: string | null
+  image_url: string
+  prepared_at: string
+  pickup_deadline: string
+  pickup_address: string
+  pickup_instructions: string
+  latitude: number
+  longitude: number
+  available_quantity: number
+  distance_km: number
+}
+
+export const getNearby = () =>
+  api
+    .get<{ radius_km: number; listings: NearbyListing[] }>('/listings/nearby')
+    .then((response) => response.data)
+
+export const getNearbyListing = (id: string) =>
+  api.get<NearbyListing>(`/listings/${id}`).then((response) => response.data)

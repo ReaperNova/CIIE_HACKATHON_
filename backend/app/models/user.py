@@ -24,4 +24,4 @@ class User(UUIDPrimaryKey, CreatedAt, UpdatedAt, Base):
     # Exactly one of these is set, matching the role. Admins have none.
     donor_profile: Mapped[DonorProfile | None] = relationship()
     student_profile: Mapped[StudentProfile | None] = relationship()
-    ngo_profile: Mapped[NGOProfile | None] = relationship()
+    ngo_profile: Mapped[NGOProfile | None] = relationship(back_populates="user")

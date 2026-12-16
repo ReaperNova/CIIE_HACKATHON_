@@ -8,13 +8,24 @@ from app.api.deps import DB, require_role
 from app.core.config import get_settings
 from app.models import Listing, User
 from app.models.enums import UserRole
-from app.schemas.listing import DonorListingOut, ListingCreate, ListingUpdate
+from app.schemas.listing import (
+    DonorListingOut,
+    ListingCreate,
+    ListingUpdate,
+    NearbyListings,
+    ReceiverListingOut,
+)
+from app.services import discovery as discovery_service
 from app.services import listing as listing_service
 from app.services.storage import ImageStorage, get_storage
 
 router = APIRouter(prefix="/listings", tags=["listings"])
 
 Donor = Annotated[User, Depends(require_role(UserRole.DONOR))]
+Receiver = Annotated[User, Depends(require_role(UserRole.STUDENT, UserRole.NGO))]
+DonorOrReceiver = Annotated[
+    User, Depends(require_role(UserRole.DONOR, UserRole.STUDENT, UserRole.NGO))
+]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=DonorListingOut)
@@ -34,9 +45,21 @@ def list_my_listings(donor: Donor, db: DB) -> Sequence[Listing]:
     return listing_service.list_donor_listings(db, donor)
 
 
-@router.get("/{listing_id}", response_model=DonorListingOut)
-def get_listing(listing_id: uuid.UUID, donor: Donor, db: DB) -> Listing:
-    return listing_service.get_donor_listing(db, donor, listing_id)
+# Declared before /{listing_id}, which would otherwise capture "nearby".
+@router.get("/nearby")
+def list_nearby(receiver: Receiver, db: DB) -> NearbyListings:
+    return discovery_service.find_nearby(db, receiver)
+
+
+@router.get("/{listing_id}")
+def get_listing(
+    listing_id: uuid.UUID, user: DonorOrReceiver, db: DB
+) -> DonorListingOut | ReceiverListingOut:
+    if user.role is UserRole.DONOR:
+        return DonorListingOut.model_validate(
+            listing_service.get_donor_listing(db, user, listing_id)
+        )
+    return discovery_service.get_visible_listing(db, user, listing_id)
 
 
 @router.patch("/{listing_id}", response_model=DonorListingOut)

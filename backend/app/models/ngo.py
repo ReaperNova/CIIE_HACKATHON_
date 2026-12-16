@@ -1,10 +1,16 @@
+from __future__ import annotations
+
 import uuid
+from typing import TYPE_CHECKING
 
 from sqlalchemy import CheckConstraint, ForeignKey, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, CreatedAt, UUIDPrimaryKey, coordinate_checks, enum_column
 from app.models.enums import VerificationStatus
+
+if TYPE_CHECKING:
+    from app.models.user import User
 
 
 class NGOProfile(UUIDPrimaryKey, CreatedAt, Base):
@@ -23,3 +29,5 @@ class NGOProfile(UUIDPrimaryKey, CreatedAt, Base):
     latitude: Mapped[float]
     longitude: Mapped[float]
     address: Mapped[str] = mapped_column(String(500))
+
+    user: Mapped[User] = relationship(back_populates="ngo_profile")

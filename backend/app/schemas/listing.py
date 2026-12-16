@@ -72,3 +72,26 @@ class DonorListingOut(BaseModel):
     ai_rejection_reason: str | None
     created_at: datetime
     allocations: list[AllocationOut]
+
+
+class ReceiverListingOut(BaseModel):
+    """A listing as a student or NGO sees it. Only their own channel's portions appear."""
+
+    id: uuid.UUID
+    donor_name: str
+    food_name: str
+    description: str | None
+    image_url: str
+    prepared_at: datetime
+    pickup_deadline: datetime
+    pickup_address: str
+    pickup_instructions: str
+    latitude: float
+    longitude: float
+    available_quantity: int
+    distance_km: float
+
+
+class NearbyListings(BaseModel):
+    radius_km: float
+    listings: list[ReceiverListingOut]

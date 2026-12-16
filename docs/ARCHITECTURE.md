@@ -48,6 +48,14 @@ Every error response is `{"error": {"code", "message", "fields"}}`. Services rai
 - Photos are checked by reading the file, not by trusting its name or declared type.
 - The frontend reads and shows all times in India time, whatever the device is set to.
 
+## Discovery
+
+- `app/services/location.py` decides who may receive food (`get_receiver`) and holds the distance rules. `app/services/discovery.py` uses both. Notifications should use the same rules.
+- Students see only student portions and verified NGOs see only NGO portions. The other side's quantity is never sent to them.
+- A listing is visible while it is `ACTIVE`, before its deadline and inside the radius. The feed also hides food with no portions left, but its page still opens.
+- Exact pickup instructions are shown to every eligible user, which is the default for that open decision in the spec.
+- `PUT /location` updates the location of a student or an NGO. The spec asks for this but names no endpoint.
+
 ## AI pipeline
 
 - `app/services/ai_integration.py` is the only file that knows the AI contract. `AI_MOCK_MODE` switches between the mock and the real service, and `AI_MOCK_RESULT` sets the mock's answer.

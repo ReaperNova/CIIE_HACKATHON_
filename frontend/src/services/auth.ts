@@ -3,7 +3,7 @@ import type { Tokens } from '@/services/tokens'
 
 export type Role = 'DONOR' | 'STUDENT' | 'NGO' | 'ADMIN'
 
-interface Location {
+export interface Location {
   latitude: number
   longitude: number
   address: string
@@ -42,5 +42,8 @@ export const login = (data: Credentials) =>
 
 export const register = (data: Registration) =>
   api.post<AuthResponse>('/auth/register', data).then((response) => response.data)
+
+export const updateLocation = (location: Location) =>
+  api.put<User>('/location', location).then((response) => response.data)
 
 export const getMe = () => api.get<User>('/auth/me').then((response) => response.data)

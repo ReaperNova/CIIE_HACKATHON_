@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { MY_LISTINGS, NEARBY } from '@/hooks/queryKeys'
 import * as listings from '@/services/listings'
 
-const MY_LISTINGS = ['listings', 'mine']
 const PENDING_REFRESH_MS = 10_000
 
 export function useMyListings() {
@@ -11,6 +11,18 @@ export function useMyListings() {
     // Check again only while an AI result is outstanding.
     refetchInterval: ({ state }) =>
       state.data?.some((listing) => listing.status === 'PENDING_AI') ? PENDING_REFRESH_MS : false,
+  })
+}
+
+export function useNearby(enabled: boolean) {
+  return useQuery({ queryKey: NEARBY, queryFn: listings.getNearby, enabled, retry: 1 })
+}
+
+export function useNearbyListing(id: string) {
+  return useQuery({
+    queryKey: [...NEARBY, id],
+    queryFn: () => listings.getNearbyListing(id),
+    retry: false,
   })
 }
 

@@ -1,11 +1,10 @@
 import { Plus } from 'lucide-react'
 import { Link } from 'react-router'
-import { FormError } from '@/components/FormError'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { QueryState } from '@/components/QueryState'
+import { buttonVariants } from '@/components/ui/button'
 import { useAuth } from '@/hooks/useAuth'
 import { useMyListings } from '@/hooks/useListings'
 import { DonorListingCard } from '@/pages/donor/DonorListingCard'
-import { toApiError } from '@/services/api'
 import type { DonorListing } from '@/services/listings'
 
 function Section({ title, listings }: { title: string; listings: DonorListing[] }) {
@@ -24,7 +23,8 @@ function Section({ title, listings }: { title: string; listings: DonorListing[] 
 
 export function DonorDashboard() {
   const { user } = useAuth()
-  const { data, error, isPending, refetch } = useMyListings()
+  const query = useMyListings()
+  const { data } = query
   const isOpen = ({ status }: DonorListing) => status === 'ACTIVE' || status === 'PENDING_AI'
 
   return (
@@ -40,15 +40,7 @@ export function DonorDashboard() {
         </Link>
       </div>
 
-      {isPending && <p className="text-muted-foreground">Loading your donations…</p>}
-      {error && !data && (
-        <div className="max-w-md space-y-4">
-          <FormError message={toApiError(error).message} />
-          <Button size="lg" onClick={() => refetch()}>
-            Try again
-          </Button>
-        </div>
-      )}
+      <QueryState query={query} loading="Loading your donations…" />
       {data?.length === 0 && (
         <p className="rounded-2xl border border-dashed p-10 text-center text-muted-foreground">
           You have not donated anything yet. Your donations appear here.

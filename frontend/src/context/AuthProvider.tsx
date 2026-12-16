@@ -1,11 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { AuthContext, type Auth } from '@/context/auth-context'
+import { ME } from '@/hooks/queryKeys'
 import { setSessionExpiredHandler } from '@/services/api'
 import * as authService from '@/services/auth'
 import { clearTokens, loadTokens, saveTokens } from '@/services/tokens'
-
-const ME = ['me']
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
