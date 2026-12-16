@@ -9,7 +9,8 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from pipeline.config import Settings, get_settings
-from pipeline.photo_check import ClaudePhotoChecker, PhotoChecker
+from pipeline.photo_check import PhotoChecker
+from pipeline.providers import create_checker
 from pipeline.schemas import StatusOut, SubmissionIn, SubmissionOut
 from pipeline.store import Store
 from pipeline.worker import Worker
@@ -33,11 +34,9 @@ def create_app(settings: Settings | None = None, checker: PhotoChecker | None = 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         config = settings or get_settings()
-        photo_checker = checker
-        if photo_checker is None and config.anthropic_api_key.get_secret_value():
-            photo_checker = ClaudePhotoChecker(config)
+        photo_checker = checker or create_checker(config)
         if photo_checker is None:
-            logger.warning("ANTHROPIC_API_KEY is not set. Every listing goes to a person.")
+            logger.warning("No vision API key is set. Every listing goes to a person.")
         store = Store(config.database_url)
         worker = Worker(store, photo_checker, config)
         app.state.settings, app.state.store, app.state.worker = config, store, worker

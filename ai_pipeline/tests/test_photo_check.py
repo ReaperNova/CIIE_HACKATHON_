@@ -1,4 +1,4 @@
-"""The real photo checker, with the photo host and the Claude API replaced by local handlers."""
+"""The real photo checkers, with the photo host and the model APIs replaced by local handlers."""
 
 import base64
 import io
@@ -13,10 +13,17 @@ from PIL import Image
 from pipeline.config import Settings
 from pipeline.photo_check import (
     MAX_SIDE,
-    ClaudePhotoChecker,
     PermanentError,
     TemporaryError,
+    VisionChecker,
     prepare_photo,
+)
+from pipeline.providers import (
+    CLAUDE_MODEL,
+    GROK_MODEL,
+    ClaudePhotoChecker,
+    GrokPhotoChecker,
+    create_checker,
 )
 from tests.conftest import report, submission
 
@@ -27,77 +34,126 @@ def photo(size: tuple[int, int] = (3000, 1000), kind: str = "JPEG", **options: o
     return output.getvalue()
 
 
-def answer(text: str, stop_reason: str = "end_turn") -> httpx2.Response:
+def claude_answer(text: str, finished: bool = True) -> httpx2.Response:
     return httpx2.Response(
         200,
         json={
             "id": "msg_1",
             "type": "message",
             "role": "assistant",
-            "model": "claude-opus-5-5",
+            "model": CLAUDE_MODEL,
             "content": [{"type": "text", "text": text}],
-            "stop_reason": stop_reason,
+            "stop_reason": "end_turn" if finished else "max_tokens",
             "stop_sequence": None,
             "usage": {"input_tokens": 1, "output_tokens": 1},
         },
     )
 
 
-Handler = Callable[[httpx2.Request], httpx2.Response]
-
-
-def make_checker(settings: Settings, model: Handler, host: Handler | None = None):
-    return ClaudePhotoChecker(
-        settings,
-        client=anthropic.Anthropic(
-            api_key="test",
-            max_retries=0,
-            http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(model)),
-        ),
-        image_transport=httpx2.MockTransport(
-            host or (lambda request: httpx2.Response(200, content=photo()))
-        ),
+def grok_answer(text: str, finished: bool = True) -> httpx2.Response:
+    return httpx2.Response(
+        200,
+        json={
+            "status": "completed" if finished else "incomplete",
+            "output": [
+                {"type": "reasoning", "summary": []},
+                {"type": "message", "content": [{"type": "output_text", "text": text}]},
+            ],
+        },
     )
 
 
-def test_the_model_gets_the_photo_and_the_details_but_not_the_location(settings: Settings) -> None:
+ANSWERS = {"claude": claude_answer, "grok": grok_answer}
+
+
+@pytest.fixture(params=["claude", "grok"])
+def provider(request: pytest.FixtureRequest) -> str:
+    return request.param
+
+
+Handler = Callable[[httpx2.Request], httpx2.Response]
+
+
+def make_checker(
+    provider: str, settings: Settings, model: Handler, host: Handler | None = None
+) -> VisionChecker:
+    images = httpx2.MockTransport(host or (lambda request: httpx2.Response(200, content=photo())))
+    transport = httpx2.MockTransport(model)
+    if provider == "grok":
+        return GrokPhotoChecker(settings, transport, images)
+    client = anthropic.Anthropic(
+        api_key="test",
+        max_retries=0,
+        http_client=anthropic.DefaultHttpxClient(transport=transport),
+    )
+    return ClaudePhotoChecker(settings, client, images)
+
+
+def test_the_model_gets_the_photo_and_the_details_but_not_the_location(
+    provider: str, settings: Settings
+) -> None:
     requests = []
 
     def model(request: httpx2.Request) -> httpx2.Response:
-        requests.append(json.loads(request.content))
-        return answer(report(visible_text="Dal").model_dump_json())
+        requests.append(request)
+        return ANSWERS[provider](report(visible_text="Dal").model_dump_json())
 
-    assert make_checker(settings, model).check(submission()) == report(visible_text="Dal")
-    body = requests[0]
-    assert body["model"] == settings.vision_model
-    assert body["output_config"]["format"]["type"] == "json_schema"
-    assert body["output_config"]["effort"] == "medium"
-    image, details = body["messages"][0]["content"]
-    sent = Image.open(io.BytesIO(base64.b64decode(image["source"]["data"])))
-    assert max(sent.size) == MAX_SIDE
+    checker = make_checker(provider, settings, model)
+    assert checker.check(submission()) == report(visible_text="Dal")
+    body = json.loads(requests[0].content)
+    if provider == "claude":
+        assert body["model"] == CLAUDE_MODEL
+        assert body["output_config"]["format"]["type"] == "json_schema"
+        image, details = body["messages"][0]["content"]
+        encoded = image["source"]["data"]
+    else:
+        assert str(requests[0].url) == "https://api.x.ai/v1/responses"
+        assert body["model"] == GROK_MODEL
+        assert body["text"]["format"]["schema"]["additionalProperties"] is False
+        image, details = body["input"][1]["content"]
+        encoded = image["image_url"].removeprefix("data:image/jpeg;base64,")
+    assert max(Image.open(io.BytesIO(base64.b64decode(encoded))).size) == MAX_SIDE
     assert "Paneer Thali" in details["text"]
     assert "IIM Road" not in json.dumps(body)
 
 
 @pytest.mark.parametrize(
-    "response", [answer("", "refusal"), answer('{"shows_food": "yes"', "max_tokens")]
+    ("text", "finished"),
+    [("", True), ('{"shows_food": "yes"}', True), (report().model_dump_json(), False)],
 )
 def test_an_unusable_answer_is_never_an_approval(
-    settings: Settings, response: httpx2.Response
+    provider: str, settings: Settings, text: str, finished: bool
 ) -> None:
+    checker = make_checker(provider, settings, lambda request: ANSWERS[provider](text, finished))
     with pytest.raises((PermanentError, TemporaryError)):
-        make_checker(settings, lambda request: response).check(submission())
+        checker.check(submission())
 
 
 @pytest.mark.parametrize(
     ("status", "expected"),
     [(429, TemporaryError), (529, TemporaryError), (400, PermanentError), (401, PermanentError)],
 )
-def test_model_errors(settings: Settings, status: int, expected: type[Exception]) -> None:
+def test_model_errors(
+    provider: str, settings: Settings, status: int, expected: type[Exception]
+) -> None:
     error = {"type": "error", "error": {"type": "api_error", "message": "no"}}
-    checker = make_checker(settings, lambda request: httpx2.Response(status, json=error))
+    checker = make_checker(provider, settings, lambda request: httpx2.Response(status, json=error))
     with pytest.raises(expected):
         checker.check(submission())
+
+
+def test_the_key_picks_the_provider(settings: Settings) -> None:
+    def chosen(**keys: str) -> VisionChecker | None:
+        values = {"ai_pipeline_api_key": "k" * 16, "image_hosts": "photos.example.com", **keys}
+        return create_checker(Settings(_env_file=None, **values))
+
+    assert chosen() is None
+    assert isinstance(chosen(xai_api_key="xai-1"), GrokPhotoChecker)
+    assert isinstance(chosen(anthropic_api_key="sk-1"), ClaudePhotoChecker)
+    with pytest.raises(ValueError, match="not both"):
+        chosen(xai_api_key="xai-1", anthropic_api_key="sk-1")
+    with pytest.raises(ValueError, match="Groq"):
+        chosen(xai_api_key="gsk_1")
 
 
 @pytest.mark.parametrize(
@@ -117,7 +173,7 @@ def test_photos_come_only_from_allowed_hosts(settings: Settings, url: str) -> No
         raise AssertionError("Nothing should be requested")
 
     with pytest.raises(PermanentError):
-        make_checker(settings, unexpected, unexpected).check(submission(image_url=url))
+        make_checker("grok", settings, unexpected, unexpected).check(submission(image_url=url))
 
 
 @pytest.mark.parametrize(
@@ -133,7 +189,9 @@ def test_photos_come_only_from_allowed_hosts(settings: Settings, url: str) -> No
 def test_photo_download_problems(
     settings: Settings, response: httpx2.Response, expected: type[Exception]
 ) -> None:
-    checker = make_checker(settings, lambda request: answer("{}"), lambda request: response)
+    checker = make_checker(
+        "grok", settings, lambda request: grok_answer("{}"), lambda request: response
+    )
     with pytest.raises(expected):
         checker.check(submission())
 

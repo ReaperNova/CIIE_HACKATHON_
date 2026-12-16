@@ -1,26 +1,25 @@
-"""Downloads the listing photo and asks a Claude vision model what it shows.
+"""Downloads the listing photo and asks a vision model what it shows.
 
-The model only reports observations. The decision is made in decision.py.
+The model only reports observations. The decision is made in decision.py. The companies that
+can run the model are in providers.py.
 """
 
-import base64
 import io
 import json
+from abc import ABC, abstractmethod
 from datetime import UTC, datetime
 from typing import Literal, Protocol
 from urllib.parse import urlsplit
 
-import anthropic
 import httpx2
 from PIL import Image, ImageOps
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
 from pipeline.config import Settings
 from pipeline.schemas import SubmissionIn
 
 MAX_SIDE = 1568
 MAX_PIXELS = 50_000_000
-MODEL_TIMEOUT_SECONDS = 60
 DOWNLOAD_TIMEOUT_SECONDS = 15
 
 INSTRUCTIONS = """\
@@ -52,6 +51,8 @@ donor may read. Otherwise an empty string.
 
 
 class PhotoReport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     shows_food: Literal["yes", "no", "unclear"]
     matches_name: Literal["yes", "no", "unclear"]
     spoilage: Literal["none", "possible", "clear"]
@@ -73,21 +74,14 @@ class PhotoChecker(Protocol):
     def check(self, data: SubmissionIn) -> PhotoReport: ...
 
 
-class ClaudePhotoChecker:
+class VisionChecker(ABC):
+    """Everything that is the same for every provider."""
+
     def __init__(
-        self,
-        settings: Settings,
-        client: anthropic.Anthropic | None = None,
-        image_transport: httpx2.BaseTransport | None = None,
+        self, settings: Settings, image_transport: httpx2.BaseTransport | None = None
     ) -> None:
-        self._model = settings.vision_model
         self._hosts = settings.image_host_set
         self._max_bytes = settings.max_image_mb * 1024 * 1024
-        self._client = client or anthropic.Anthropic(
-            api_key=settings.anthropic_api_key.get_secret_value(),
-            timeout=MODEL_TIMEOUT_SECONDS,
-            max_retries=1,
-        )
         self._http = httpx2.Client(
             timeout=DOWNLOAD_TIMEOUT_SECONDS, follow_redirects=False, transport=image_transport
         )
@@ -102,41 +96,11 @@ class ClaudePhotoChecker:
             "pickup_deadline": data.pickup_deadline.isoformat(),
             "checked_at": datetime.now(UTC).isoformat(timespec="minutes"),
         }
-        try:
-            response = self._client.messages.parse(
-                model=self._model,
-                max_tokens=16000,
-                system=INSTRUCTIONS,
-                output_config={"effort": "medium"},
-                output_format=PhotoReport,
-                messages=[
-                    {
-                        "role": "user",
-                        "content": [
-                            {
-                                "type": "image",
-                                "source": {
-                                    "type": "base64",
-                                    "media_type": "image/jpeg",
-                                    "data": base64.standard_b64encode(photo).decode(),
-                                },
-                            },
-                            {"type": "text", "text": json.dumps(details, ensure_ascii=False)},
-                        ],
-                    }
-                ],
-            )
-        except (anthropic.RateLimitError, anthropic.APIConnectionError) as error:
-            raise TemporaryError(repr(error)) from error
-        except anthropic.APIStatusError as error:
-            kind = TemporaryError if error.status_code >= 500 else PermanentError
-            raise kind(f"HTTP {error.status_code}: {error.message}") from error
-        except ValidationError as error:
-            raise TemporaryError("The model's answer did not match the schema") from error
-        # A refusal or a cut-off answer is not an opinion about the food.
-        if response.stop_reason != "end_turn" or response.parsed_output is None:
-            raise PermanentError(f"No usable answer (stop reason {response.stop_reason})")
-        return response.parsed_output
+        return self._ask(photo, json.dumps(details, ensure_ascii=False))
+
+    @abstractmethod
+    def _ask(self, photo: bytes, details: str) -> PhotoReport:
+        """Send the JPEG and the details with INSTRUCTIONS, and return the model's report."""
 
     def _download(self, url: str) -> bytes:
         try:
