@@ -31,7 +31,6 @@ function StatusRow({ name, state }: { name: string; state: State }) {
   )
 }
 
-/** Phase 1 placeholder. The landing page replaces it in Phase 2. */
 export function StatusPage() {
   const { data, isFetching, refetch } = useHealth()
   const api: State = isFetching ? 'checking' : data ? 'ok' : 'down'

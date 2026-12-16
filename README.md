@@ -30,6 +30,12 @@ cp .env.example .env   # then set JWT_SECRET
 
 The API runs at http://localhost:8000, with interactive docs at http://localhost:8000/docs.
 
+To create the first admin, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`, then run:
+
+```bash
+.venv/bin/python seed.py
+```
+
 ### 3. Frontend
 
 ```bash
