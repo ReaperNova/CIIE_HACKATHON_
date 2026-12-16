@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     ai_timeout_seconds: float = Field(default=10, gt=0)
     ai_max_attempts: int = Field(default=3, gt=0)
     ai_retry_backoff_seconds: float = Field(default=1, ge=0)
+    # Check the donor's text locally when the pipeline cannot give an answer.
+    ai_fallback_enabled: bool = True
     ai_poll_seconds: int = Field(default=10, gt=0)
 
     student_radius_km: float = Field(default=3, gt=0)

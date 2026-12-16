@@ -12,6 +12,7 @@ from app.core.errors import ConflictError
 from app.models import DistributionAllocation, Listing, User
 from app.models.enums import AllocationType, ListingStatus
 from app.services.listing import get_donor_listing
+from app.services.notification import notify_released
 
 logger = logging.getLogger(__name__)
 
@@ -83,4 +84,6 @@ def _transfer(db: Session, listing: Listing) -> int:
     student.allocated_quantity -= portions
     ngo.available_quantity += portions
     ngo.allocated_quantity += portions
+    if portions:
+        notify_released(db, listing, portions)
     return portions

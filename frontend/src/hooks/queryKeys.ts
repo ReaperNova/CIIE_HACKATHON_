@@ -1,4 +1,6 @@
 export const ME = ['me']
-export const MY_LISTINGS = ['listings', 'mine']
-export const NEARBY = ['listings', 'nearby']
+export const LISTINGS = ['listings']
+export const MY_LISTINGS = [...LISTINGS, 'mine']
+export const NEARBY = [...LISTINGS, 'nearby']
+export const NOTIFICATIONS = ['notifications']
 export const PENDING_NGOS = ['admin', 'ngos', 'pending']

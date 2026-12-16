@@ -72,9 +72,20 @@ Every error response is `{"error": {"code", "message", "fields"}}`. Services rai
 - A background job runs every `AI_POLL_SECONDS`. It submits new listings and checks outstanding ones. After an outage the listing stays `PENDING_AI` and the next run tries again.
 - A Postgres advisory lock keeps two backend instances from running the job together.
 
-## Known question for Phase 6
+### Fallback text check
 
-Notifications are unique per (user, listing, type), as the spec requires. A donor would therefore get only one `RESERVATION_CANCELLED` notification per listing, even if several students cancel.
+- When the AI service cannot be reached after every retry, or refuses or garbles a request, `TextFallback` checks the donation with the ML team's pipeline in `app/ml_pipeline`. The user asked for this on 2026-12-16. It extends the spec, which leaves such donations pending.
+- It reads the food name and description only. It never sees the photo. It can approve or say `NEEDS_REVIEW`, and never rejects.
+- `NEEDS_REVIEW` is not published, and the next run asks the AI service again. A working AI service is never overruled.
+- Known gap: it approves any text that names a known ingredient unless it contains one of a few spoilage words. "Paneer curry, smells bad" is approved.
+- Switch it off with `AI_FALLBACK_ENABLED=false`. It adds about 170 MB of memory once used.
+- The `.joblib` model files run code when loaded, so replace them only with files from the ML team.
+
+## Notifications
+
+- `app/services/notification.py` adds rows inside the caller's transaction. Targeting uses the radius and NGO rules in `location.py`.
+- Each type is sent once per user and listing, except the types about one claim (`REPEATABLE_TYPES`), because a listing can have many claims. The partial unique index enforces this.
+- The app asks for new notifications every `NOTIFICATION_POLL_SECONDS`. The server sends that number with each answer.
 
 ## Local development
 

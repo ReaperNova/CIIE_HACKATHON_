@@ -1,5 +1,6 @@
 import { LogOut } from 'lucide-react'
 import { Link, Outlet } from 'react-router'
+import { NotificationBell } from '@/components/NotificationBell'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { useAuth } from '@/hooks/useAuth'
 import { homePath } from '@/utils/roles'
@@ -19,10 +20,13 @@ export function AppLayout() {
             SecondServe
           </Link>
           {user ? (
-            <Button variant="ghost" size="lg" onClick={logout}>
-              <LogOut aria-hidden />
-              Log out
-            </Button>
+            <div className="flex items-center gap-2">
+              <NotificationBell />
+              <Button variant="ghost" size="lg" onClick={logout}>
+                <LogOut aria-hidden />
+                Log out
+              </Button>
+            </div>
           ) : (
             !loading && (
               <Link to="/login" className={buttonVariants({ variant: 'ghost', size: 'lg' })}>

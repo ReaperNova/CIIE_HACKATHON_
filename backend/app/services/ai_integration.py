@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.models import Listing
 from app.models.enums import AIApprovalStatus, AllocationStatus, ListingStatus
+from app.services.notification import notify_new_food
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +57,20 @@ class MockAIClient:
     def get_status(self, submission_id: str) -> AIResult:
         rejected = self._result is AIApprovalStatus.REJECTED
         return AIResult(self._result, "Rejected by the mock AI check." if rejected else None)
+
+
+class TextFallback:
+    """Checks the donor's words with the bundled text pipeline. It never sees the photo, and
+    never rejects: anything it is unsure about stays NEEDS_REVIEW, which is not published."""
+
+    def check(self, listing: Listing) -> AIResult:
+        # Imported here because scikit-learn is slow to load and rarely needed.
+        from app.ml_pipeline.detect import detect
+        from app.ml_pipeline.schemas import DetectRequest
+
+        request = DetectRequest(food_name=listing.food_name, description=listing.description)
+        result = detect(request)
+        return AIResult(AIApprovalStatus(result.status), result.reason)
 
 
 class _SubmissionResponse(BaseModel):
@@ -134,20 +149,41 @@ def create_ai_client(settings: Settings) -> AIClient:
     return HttpAIClient(settings)
 
 
-def process_pending_listings(db: Session, client: AIClient) -> None:
-    """Submit new listings and apply results. A failure leaves the listing PENDING_AI,
-    so the next run tries again and nothing is ever published without approval."""
+def create_fallback(settings: Settings) -> TextFallback | None:
+    return TextFallback() if settings.ai_fallback_enabled else None
+
+
+def process_pending_listings(
+    db: Session, client: AIClient, fallback: TextFallback | None = None
+) -> None:
+    """Submit new listings and apply results. When the pipeline fails, the fallback decides.
+    Without an approval the listing stays PENDING_AI and the next run asks the pipeline again."""
     pending = select(Listing.id).where(Listing.status == ListingStatus.PENDING_AI)
     listing_ids = db.scalars(pending.order_by(Listing.created_at)).all()
     db.commit()
+    available = True
     for listing_id in listing_ids:
-        try:
-            _process_listing(db, client, listing_id)
-        except AIRequestError:
-            logger.exception("AI check failed for listing %s", listing_id)
-        except AIUnavailableError as error:
-            logger.warning("AI pipeline unavailable (%s). Retrying on the next run.", error)
-            return
+        if available:
+            try:
+                _process_listing(db, client, listing_id)
+                continue
+            except AIRequestError:
+                logger.exception("AI check failed for listing %s", listing_id)
+            except AIUnavailableError as error:
+                logger.warning("AI pipeline unavailable (%s). Retrying on the next run.", error)
+                available = False
+        if fallback:
+            _run_fallback(db, fallback, listing_id)
+
+
+def _run_fallback(db: Session, fallback: TextFallback, listing_id: uuid.UUID) -> None:
+    try:
+        result = fallback.check(db.get_one(Listing, listing_id))
+        _apply_result(db, listing_id, result)
+        logger.warning("Fallback text check for listing %s: %s", listing_id, result.status)
+    except Exception:
+        db.rollback()
+        logger.exception("Fallback text check failed for listing %s", listing_id)
 
 
 def _process_listing(db: Session, client: AIClient, listing_id: uuid.UUID) -> None:
@@ -173,6 +209,7 @@ def _apply_result(db: Session, listing_id: uuid.UUID, result: AIResult) -> None:
             listing.status = ListingStatus.ACTIVE
             for allocation in listing.allocations:
                 allocation.status = AllocationStatus.ACTIVE
+            notify_new_food(db, listing)
         elif result.status is AIApprovalStatus.REJECTED:
             listing.status = ListingStatus.AI_REJECTED
             listing.ai_rejection_reason = result.reason

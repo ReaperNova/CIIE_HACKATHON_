@@ -6,8 +6,8 @@ import { toApiError } from '@/services/api'
 import type { Role } from '@/services/auth'
 import { homePath } from '@/utils/roles'
 
-/** Convenience only. The backend checks the role again on every request. */
-export function RequireRole({ role }: { role: Role }) {
+/** Any signed-in user when no role is given. Convenience only. The backend checks the role again on every request. */
+export function RequireRole({ role }: { role?: Role }) {
   const { user, loading, error, retry } = useAuth()
   const location = useLocation()
 
@@ -25,6 +25,6 @@ export function RequireRole({ role }: { role: Role }) {
     )
   }
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />
-  if (user.role !== role) return <Navigate to={homePath[user.role]} replace />
+  if (role && user.role !== role) return <Navigate to={homePath[user.role]} replace />
   return <Outlet />
 }

@@ -5,6 +5,8 @@ pythonpath = ["."]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# Kept as the ML team wrote it
+extend-exclude = ["app/ml_pipeline"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

@@ -6,6 +6,7 @@ import { CreateDonationPage } from '@/pages/donor/CreateDonationPage'
 import { DonorDashboard } from '@/pages/donor/DonorDashboard'
 import { LandingPage } from '@/pages/LandingPage'
 import { LoginPage } from '@/pages/LoginPage'
+import { NotificationsPage } from '@/pages/NotificationsPage'
 import { FoodPage } from '@/pages/receiver/FoodPage'
 import { LocationPage } from '@/pages/receiver/LocationPage'
 import { NearbyPage } from '@/pages/receiver/NearbyPage'
@@ -21,6 +22,9 @@ export function App() {
         <Route path="login" element={<LoginPage />} />
         <Route path="register/:role" element={<RegisterPage />} />
         <Route path="status" element={<StatusPage />} />
+        <Route path="notifications" element={<RequireRole />}>
+          <Route index element={<NotificationsPage />} />
+        </Route>
         <Route path={homePath.DONOR} element={<RequireRole role="DONOR" />}>
           <Route index element={<DonorDashboard />} />
           <Route path="new" element={<CreateDonationPage />} />

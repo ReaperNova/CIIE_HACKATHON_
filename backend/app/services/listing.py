@@ -9,6 +9,7 @@ from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.models import Claim, DistributionAllocation, Listing, User
 from app.models.enums import AllocationStatus, AllocationType, ClaimStatus, ListingStatus
 from app.schemas.listing import ListingCreate
+from app.services.notification import notify_donation_cancelled
 from app.services.storage import ImageStorage, validate_image
 
 
@@ -97,14 +98,16 @@ def cancel_listing(db: Session, donor: User, listing_id: uuid.UUID) -> Listing:
         .where(DistributionAllocation.listing_id == listing.id)
         .values(available_quantity=0, reserved_quantity=0, status=AllocationStatus.CLOSED)
     )
-    db.execute(
+    claimer_ids = db.scalars(
         update(Claim)
         .where(
             Claim.listing_id == listing.id,
             Claim.status.in_([ClaimStatus.REQUESTED, ClaimStatus.RESERVED]),
         )
         .values(status=ClaimStatus.CANCELLED)
-    )
+        .returning(Claim.claimer_id)
+    ).all()
+    notify_donation_cancelled(db, listing, set(claimer_ids))
     db.commit()
     return listing
 

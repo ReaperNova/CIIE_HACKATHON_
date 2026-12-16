@@ -1,14 +1,16 @@
 """Distance rules for discovery."""
 
+import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import ColumnElement, Float, and_, func, literal
+from sqlalchemy import ColumnElement, Float, and_, func, literal, select, true
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.core.config import get_settings
 from app.core.errors import ForbiddenError
-from app.models import User
-from app.models.enums import AllocationType, UserRole, VerificationStatus
+from app.models import NGOProfile, StudentProfile, User
+from app.models.enums import AccountStatus, AllocationType, UserRole, VerificationStatus
 from app.schemas.location import LocationUpdate
 
 EARTH_RADIUS_KM = 6371.0
@@ -46,6 +48,30 @@ def get_receiver(user: User) -> Receiver:
             )
         return Receiver(AllocationType.NGO, ngo.latitude, ngo.longitude, settings.ngo_radius_km)
     raise ForbiddenError("Your account type cannot do this.", "wrong_role")
+
+
+def find_receivers(
+    db: Session, channel: AllocationType, latitude: float, longitude: float
+) -> Sequence[uuid.UUID]:
+    """Ids of the users who may claim food at this point from this channel."""
+    settings = get_settings()
+    if channel is AllocationType.STUDENT:
+        profile, role = StudentProfile, UserRole.STUDENT
+        radius_km, extra = settings.student_radius_km, true()
+    else:
+        profile, role = NGOProfile, UserRole.NGO
+        radius_km = settings.ngo_radius_km
+        extra = NGOProfile.verification_status == VerificationStatus.VERIFIED
+    return db.scalars(
+        select(User.id)
+        .join(profile, profile.user_id == User.id)
+        .where(
+            User.role == role,
+            User.account_status == AccountStatus.ACTIVE,
+            extra,
+            within_radius(profile.latitude, profile.longitude, latitude, longitude, radius_km),
+        )
+    ).all()
 
 
 def distance_km(
